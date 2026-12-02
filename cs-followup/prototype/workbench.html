@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>B-回访 · AI 智能客服回访系统 · 原型</title>
+<style>
+  :root {
+    --bg: #f5f7fa;
+    --panel: #ffffff;
+    --line: #e5e7eb;
+    --line-soft: #eef0f3;
+    --text: #111827;
+    --text-2: #4b5563;
+    --text-3: #9ca3af;
+    --primary: #2563eb;
+    --primary-soft: #eff6ff;
+    --success: #16a34a;
+    --warning: #d97706;
+    --danger: #dc2626;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    font-size: 14px;
+  }
+  .app { display: flex; height: 100vh; overflow: hidden; }
+
+  /* 侧栏 */
+  .sidebar {
+    width: 208px;
+    background: #0f172a;
+    color: #cbd5e1;
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+  }
+  .brand { padding: 18px 16px; display: flex; align-items: center; gap: 10px; }
+  .brand-mark {
+    width: 30px; height: 30px; border-radius: 8px;
+    background: linear-gradient(135deg, #3b82f6, #22d3ee);
+    display: flex; align-items: center; justify-content: center;
+    color: #fff; font-weight: 700; font-size: 14px;
+  }
+  .brand-name { color: #fff; font-weight: 600; font-size: 15px; letter-spacing: .5px; }
+  .brand-sub { font-size: 11px; color: #64748b; margin-top: 2px; }
+  .nav { padding: 6px 8px; }
+  .nav-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 9px 12px; border-radius: 8px; cursor: pointer;
+    font-size: 13px; color: #cbd5e1; margin-bottom: 2px;
+    transition: all .15s;
+  }
+  .nav-item:hover { background: rgba(255,255,255,.06); color: #fff; }
+  .nav-item.active { background: #1d4ed8; color: #fff; }
+  .nav-icon { width: 16px; text-align: center; opacity: .9; }
+  .nav-group {
+    margin: 14px 12px 6px; font-size: 11px; color: #64748b; letter-spacing: 1px;
+  }
+  .sidebar-foot {
+    margin-top: auto; padding: 14px; border-top: 1px solid rgba(255,255,255,.07);
+    font-size: 11px; color: #64748b; line-height: 1.6;
+  }
+  .sidebar-foot b { color: #94a3b8; font-weight: 500; }
+
+  /* 主区 */
+  .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .topbar {
+    height: 56px; background: #fff; border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; gap: 16px; padding: 0 18px; flex-shrink: 0;
+  }
+  .page-title { font-weight: 600; font-size: 15px; }
+  .topbar-sub { font-size: 12px; color: var(--text-3); }
+  .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 14px; }
+  .status-pill {
+    display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2);
+    background: #f0fdf4; border: 1px solid #bbf7d0; padding: 4px 10px; border-radius: 999px;
+  }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--success); }
+  .avatar {
+    width: 30px; height: 30px; border-radius: 50%; background: #e0e7ff;
+    color: #3730a3; font-size: 12px; display: flex; align-items: center; justify-content: center;
+  }
+  .content { flex: 1; overflow: auto; padding: 16px; }
+
+  .hidden { display: none !important; }
+
+  /* 通用 */
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 14px 16px;
+  }
+  .card-head {
+    display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;
+  }
+  .card-title { font-weight: 600; font-size: 14px; }
+  .card-tag { font-size: 11px; color: var(--primary); background: var(--primary-soft); padding: 2px 8px; border-radius: 999px; }
+  .grid { display: grid; gap: 12px; }
+  .g-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .g-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .g-3-1 { grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); }
+  .mt { margin-top: 12px; }
+
+  .kpi { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
+  .kpi-label { font-size: 12px; color: var(--text-2); }
+  .kpi-value { font-size: 24px; font-weight: 600; margin-top: 6px; }
+  .kpi-value small { font-size: 12px; color: var(--text-3); margin-left: 2px; }
+  .kpi-trend { font-size: 11px; margin-top: 4px; }
+  .up { color: var(--success); }
+  .down { color: var(--danger); }
+
+  /* 柱状图 */
+  .bars { display: flex; align-items: flex-end; gap: 18px; height: 180px; padding: 8px 6px 0; }
+  .bar-col { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+  .bar-num { font-size: 11px; color: var(--text-2); margin-bottom: 4px; }
+  .bar {
+    width: 70%; max-width: 44px; border-radius: 6px 6px 0 0;
+    background: linear-gradient(180deg, #93c5fd, #3b82f6);
+    transition: height .5s ease;
+  }
+  .bar.alt { background: linear-gradient(180deg, #86efac, #22c55e); }
+  .bar-label { font-size: 11px; color: var(--text-3); margin-top: 8px; }
+
+  /* 列表 */
+  .list-row { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-size: 12px; }
+  .list-name { width: 84px; color: var(--text-2); }
+  .track { flex: 1; height: 8px; background: #f1f5f9; border-radius: 999px; overflow: hidden; }
+  .fill { height: 100%; border-radius: 999px; background: #3b82f6; }
+  .fill.warn { background: #f59e0b; }
+  .fill.danger { background: #ef4444; }
+  .list-count { width: 34px; text-align: right; color: var(--text-3); }
+
+  .chip {
+    display: inline-flex; align-items: center; gap: 5px; font-size: 11px;
+    padding: 2px 8px; border-radius: 999px; background: #f1f5f9; color: var(--text-2);
+  }
+  .chip.red { background: #fef2f2; color: #b91c1c; }
+  .chip.amber { background: #fffbeb; color: #b45309; }
+  .chip.green { background: #f0fdf4; color: #15803d; }
+  .chip.blue { background: #eff6ff; color: #1d4ed8; }
+
+  /* 工作台 */
+  .wb { display: grid; grid-template-columns: 270px minmax(0,1fr) 310px; gap: 12px; height: 100%; }
+  .pane {
+    background: #fff; border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 12px; overflow: auto; display: flex; flex-direction: column;
+  }
+  .pane-head { display: flex; align-items: center; justify-content: space-between; font-weight: 600; font-size: 13px; margin-bottom: 10px; }
+  .queue-item {
+    border: 1px solid var(--line-soft); border-radius: 8px; padding: 10px; margin-bottom: 8px; cursor: pointer;
+    transition: all .15s;
+  }
+  .queue-item:hover { border-color: #bfdbfe; background: #f8fbff; }
+  .queue-item.active { border-color: var(--primary); background: var(--primary-soft); }
+  .q-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .q-name { font-weight: 600; font-size: 13px; }
+  .q-meta { display: flex; gap: 6px; align-items: center; font-size: 11px; color: var(--text-3); margin-top: 6px; }
+  .q-sla { margin-left: auto; }
+  .q-sub { font-size: 11px; color: var(--text-3); margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .cust-head { display: flex; justify-content: space-between; gap: 12px; }
+  .cust-name { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 600; }
+  .cust-meta { font-size: 12px; color: var(--text-3); margin-top: 6px; }
+  .btn {
+    border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 6px 12px;
+    font-size: 12px; cursor: pointer; color: var(--text-2);
+  }
+  .btn:hover { border-color: #bfdbfe; color: var(--primary); }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn.primary:hover { background: #1d4ed8; }
+  .btn.danger { color: var(--danger); border-color: #fecaca; background: #fef2f2; }
+  .btn.ghost { background: #f8fafc; }
+
+  .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 12px; }
+  .metric { background: #f9fafb; border-radius: 8px; padding: 10px; }
+  .metric-label { font-size: 11px; color: var(--text-3); }
+  .metric-value { font-size: 16px; font-weight: 600; margin-top: 4px; }
+  .metric-value.sm { font-size: 12px; }
+
+  .tabs { display: flex; gap: 18px; border-bottom: 1px solid var(--line); margin-top: 14px; }
+  .tab { padding: 8px 0; font-size: 13px; color: var(--text-2); cursor: pointer; border-bottom: 2px solid transparent; }
+  .tab.active { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
+
+  .transcript { margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .turn { background: #f3f4f6; border-radius: 8px; padding: 8px 10px; }
+  .turn.customer { background: var(--primary-soft); }
+  .turn-role { font-size: 11px; color: var(--text-3); margin-bottom: 4px; }
+  .turn-text { font-size: 13px; line-height: 1.65; }
+  .turn-time { font-size: 10px; color: var(--text-3); text-align: right; margin-top: 4px; }
+
+  .assist-block { margin-bottom: 16px; }
+  .assist-title { font-size: 12px; font-weight: 600; margin-bottom: 8px; }
+  .steps { border-left: 2px solid var(--line); padding-left: 10px; }
+  .step { font-size: 12px; color: var(--text-3); padding: 4px 0; }
+  .step.done { color: var(--success); }
+  .step.now { color: var(--primary); font-weight: 600; }
+  .alert {
+    background: #fffbeb; border: 1px solid #fde68a; color: #92400e;
+    border-radius: 8px; padding: 9px 10px; font-size: 12px; line-height: 1.6;
+  }
+  .suggest { background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 8px; padding: 10px; }
+  .suggest p { margin: 0; font-size: 12px; color: #0c4a6e; line-height: 1.7; }
+  .suggest .acts { margin-top: 8px; display: flex; gap: 8px; }
+  .draft { background: #f9fafb; border-radius: 8px; padding: 10px; font-size: 12px; line-height: 1.7; color: var(--text-2); }
+
+  /* 质检 */
+  .score-ring {
+    width: 108px; height: 108px; border-radius: 50%;
+    background: conic-gradient(#22c55e 0 92%, #e5e7eb 92% 100%);
+    display: flex; align-items: center; justify-content: center; margin: 0 auto;
+  }
+  .score-inner {
+    width: 84px; height: 84px; border-radius: 50%; background: #fff;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .score-inner b { font-size: 22px; }
+  .score-inner span { font-size: 10px; color: var(--text-3); }
+  table.qa { width: 100%; border-collapse: collapse; font-size: 12px; }
+  table.qa th, table.qa td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+  table.qa th { color: var(--text-3); font-weight: 500; background: #fafafa; }
+  .evi { color: var(--text-2); font-style: italic; }
+  .redline-row td { background: #fff7f7; }
+
+  .toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(12px);
+    background: #111827; color: #fff; font-size: 12px; padding: 9px 16px; border-radius: 8px;
+    opacity: 0; pointer-events: none; transition: all .25s; z-index: 99;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  @media (max-width: 1180px) {
+    .g-6 { grid-template-columns: repeat(3, minmax(0,1fr)); }
+    .wb { grid-template-columns: 240px minmax(0,1fr); }
+    .wb .assist { display: none; }
+  }
+  @media (max-width: 760px) {
+    .sidebar { display: none; }
+    .g-6 { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    .g-3-1, .g-2, .wb { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">回</div>
+      <div>
+        <div class="brand-name">B-回访</div>
+        <div class="brand-sub">AI Follow-up Suite</div>
+      </div>
+    </div>
+    <nav class="nav">
+      <div class="nav-item active" data-page="dashboard"><span class="nav-icon">◧</span>运营看板</div>
+      <div class="nav-item" data-page="workbench"><span class="nav-icon">☎</span>坐席工作台</div>
+      <div class="nav-item" data-page="qa"><span class="nav-icon">✓</span>质检中心</div>
+      <div class="nav-group">运营</div>
+      <div class="nav-item" data-page="soon"><span class="nav-icon">◈</span>回访策略</div>
+      <div class="nav-item" data-page="soon"><span class="nav-icon">☰</span>回访任务</div>
+      <div class="nav-item" data-page="soon"><span class="nav-icon">✎</span>话术模板</div>
+      <div class="nav-item" data-page="soon"><span class="nav-icon">☺</span>问卷与 NPS</div>
+      <div class="nav-group">治理</div>
+      <div class="nav-item" data-page="soon"><span class="nav-icon">⚿</span>合规中心</div>
+      <div class="nav-item" data-page="soon"><span class="nav-icon">⚙</span>回访配置</div>
+    </nav>
+    <div class="sidebar-foot">
+      演示数据 · 非真实客户<br />
+      RuoYi 3.8.x · Vue3 · Spring Boot 3
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div>
+        <div class="page-title" id="pageTitle">运营看板</div>
+        <div class="topbar-sub">2026-12-02 · 租户：示例科技（单租户）</div>
+      </div>
+      <div class="topbar-right">
+        <div class="status-pill"><span class="dot"></span>AI 通道正常 · 语音可用</div>
+        <div class="avatar">李</div>
+      </div>
+    </header>
+
+    <div class="content">
+      <!-- ===================== 看板 ===================== -->
+      <section id="page-dashboard">
+        <div class="grid g-6">
+          <div class="kpi"><div class="kpi-label">今日新建任务</div><div class="kpi-value">820</div><div class="kpi-trend up">↑ 6.2% 环比</div></div>
+          <div class="kpi"><div class="kpi-label">今日完成</div><div class="kpi-value">611</div><div class="kpi-trend up">↑ 4.1% 环比</div></div>
+          <div class="kpi"><div class="kpi-label">按时完成率</div><div class="kpi-value">92.4<small>%</small></div><div class="kpi-trend up">↑ 3.3% 环比</div></div>
+          <div class="kpi"><div class="kpi-label">已过期</div><div class="kpi-value">12</div><div class="kpi-trend up">↓ 18.0% 环比</div></div>
+          <div class="kpi"><div class="kpi-label">AI 独立完成率</div><div class="kpi-value">71<small>%</small></div><div class="kpi-trend up">↑ 2.4% 环比</div></div>
+          <div class="kpi"><div class="kpi-label">CSAT</div><div class="kpi-value">4.29</div><div class="kpi-trend up">↑ 1.1% 环比</div></div>
+        </div>
+
+        <div class="grid g-3-1 mt">
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title">回访完成趋势</span>
+              <span class="card-tag">近 7 天</span>
+            </div>
+            <div class="bars" id="bars"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><span class="card-title">转人工原因</span><span class="card-tag">近 7 天</span></div>
+            <div class="list-row"><span class="list-name">问题复杂</span><div class="track"><div class="fill" style="width:100%"></div></div><span class="list-count">34</span></div>
+            <div class="list-row"><span class="list-name">客户要求</span><div class="track"><div class="fill" style="width:82%"></div></div><span class="list-count">28</span></div>
+            <div class="list-row"><span class="list-name">客户愤怒</span><div class="track"><div class="fill danger" style="width:35%"></div></div><span class="list-count">12</span></div>
+            <div class="list-row"><span class="list-name">高价值客户</span><div class="track"><div class="fill" style="width:26%"></div></div><span class="list-count">9</span></div>
+            <div class="list-row"><span class="list-name">合规风险</span><div class="track"><div class="fill warn" style="width:9%"></div></div><span class="list-count">3</span></div>
+          </div>
+        </div>
+
+        <div class="grid g-2 mt">
+          <div class="card">
+            <div class="card-head"><span class="card-title">合规闸门拦截（今日）</span><span class="card-tag">硬拦截</span></div>
+            <div class="list-row"><span class="list-name">时段越界</span><div class="track"><div class="fill warn" style="width:72%"></div></div><span class="list-count">21</span></div>
+            <div class="list-row"><span class="list-name">频次超限</span><div class="track"><div class="fill warn" style="width:48%"></div></div><span class="list-count">14</span></div>
+            <div class="list-row"><span class="list-name">免打扰</span><div class="track"><div class="fill danger" style="width:34%"></div></div><span class="list-count">10</span></div>
+            <div class="list-row"><span class="list-name">缺少同意</span><div class="track"><div class="fill" style="width:17%"></div></div><span class="list-count">5</span></div>
+            <div class="list-row"><span class="list-name">号码无效</span><div class="track"><div class="fill danger" style="width:10%"></div></div><span class="list-count">3</span></div>
+            <div style="margin-top:10px" class="chip blue">所有拒绝都写入 cs_compliance_log，可按原因下钻到任务</div>
+          </div>
+          <div class="card">
+            <div class="card-head"><span class="card-title">AI 与成本</span><span class="card-tag">预算 32%</span></div>
+            <div class="metrics" style="grid-template-columns:repeat(2,1fr)">
+              <div class="metric"><div class="metric-label">单次回访成本</div><div class="metric-value">¥0.86</div></div>
+              <div class="metric"><div class="metric-label">今日 AI 用量</div><div class="metric-value">¥892.40</div></div>
+              <div class="metric"><div class="metric-label">有效回访率</div><div class="metric-value">96%</div></div>
+              <div class="metric"><div class="metric-label">归因收入（今日）</div><div class="metric-value">¥24,800</div></div>
+            </div>
+            <div style="margin-top:12px" class="chip green">AI 独立完成 71% · 转人工 24% · 未接通 5%</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================== 工作台 ===================== -->
+      <section id="page-workbench" class="hidden" style="height:100%">
+        <div class="wb">
+          <aside class="pane">
+            <div class="pane-head"><span>我的队列</span><span class="chip">5</span></div>
+            <div id="queue"></div>
+          </aside>
+
+          <main class="pane">
+            <div class="cust-head">
+              <div>
+                <div class="cust-name" id="custName">北京知行咨询 <span class="chip amber" id="custLevel">B</span> <span class="chip" id="custStage">流失预警</span></div>
+                <div class="cust-meta" id="custMeta">C-2026-0133 · 138****0133 · 健康分 <b style="color:#dc2626">28</b></div>
+              </div>
+              <div style="display:flex; gap:8px; align-items:flex-start" id="callBtns">
+                <button class="btn primary" onclick="startCall()">发起 AI 外呼</button>
+                <button class="btn" onclick="toast('已加载完整客户 360')">客户 360</button>
+              </div>
+            </div>
+
+            <div class="metrics">
+              <div class="metric"><div class="metric-label">累计订单</div><div class="metric-value" id="mOrders">6</div></div>
+              <div class="metric"><div class="metric-label">合同金额</div><div class="metric-value" id="mAmount">¥86,400</div></div>
+              <div class="metric"><div class="metric-label">未闭环工单</div><div class="metric-value" id="mTickets">1</div></div>
+              <div class="metric"><div class="metric-label">上次回访</div><div class="metric-value sm" id="mLast">2026-10-18</div></div>
+            </div>
+
+            <div class="tabs">
+              <div class="tab active">通话实时</div>
+              <div class="tab" onclick="toast('历史通话：2 条记录')">最近通话</div>
+              <div class="tab" onclick="toast('订单 / 工单 / 合同')">业务单据</div>
+            </div>
+
+            <div style="display:flex; align-items:center; gap:8px; margin-top:12px; font-size:12px; color:#4b5563">
+              <span id="callDot" style="width:8px;height:8px;border-radius:50%;background:#9ca3af;display:inline-block"></span>
+              <span id="callState">未开始通话</span>
+              <span id="callTimer" style="margin-left:auto; font-family:ui-monospace,monospace; color:#6b7280"></span>
+            </div>
+
+            <div class="transcript" id="transcript">
+              <div style="color:#9ca3af; font-size:12px; padding:8px 0">点击「发起 AI 外呼」体验实时对话与合规提示（演示）。</div>
+            </div>
+          </main>
+
+          <aside class="pane assist">
+            <div class="pane-head"><span>AI 实时助手</span><span class="chip green">在线</span></div>
+
+            <div class="assist-block">
+              <div class="assist-title">当前话术节点</div>
+              <div class="steps" id="steps">
+                <div class="step done">① 开场与身份披露</div>
+                <div class="step done">② 身份 / 订单核验</div>
+                <div class="step now">③ 交付确认</div>
+                <div class="step">④ 满意度评分</div>
+                <div class="step">⑤ 结束与退订提示</div>
+              </div>
+            </div>
+
+            <div class="assist-block">
+              <div class="assist-title">合规提示</div>
+              <div class="alert">检测到「优惠」相关提问：<b>不得直接承诺折扣</b>，请转客户经理确认，并标记意向等级。</div>
+            </div>
+
+            <div class="assist-block">
+              <div class="assist-title">推荐下一步</div>
+              <div class="suggest">
+                <p>客户主动询问续费优惠，建议标记意向 <b>B</b>，创建续费商机并在 48 小时内由客户经理跟进。</p>
+                <div class="acts">
+                  <button class="btn primary" onclick="toast('已采用建议：创建续费商机')">采用</button>
+                  <button class="btn ghost" onclick="toast('已忽略')">忽略</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="assist-block">
+              <div class="assist-title">AI 小结草稿</div>
+              <div class="draft">客户确认订单完好签收，交付体验评分 4 分；主动询问续费优惠，需客户经理跟进。</div>
+              <button class="btn primary" style="width:100%; margin-top:8px" onclick="toast('已采纳小结并完成任务')">采纳并结束</button>
+            </div>
+
+            <div class="assist-block">
+              <div class="assist-title">快捷操作</div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap">
+                <button class="btn" onclick="toast('已创建工单 TK20261202001')">建工单</button>
+                <button class="btn" onclick="toast('已预约 2 小时后回呼')">预约回呼</button>
+                <button class="btn" onclick="toast('已发送短信')">发短信</button>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ===================== 质检 ===================== -->
+      <section id="page-qa" class="hidden">
+        <div class="grid g-3-1">
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title">质检详情 · 通话 90001</span>
+              <span class="chip green">AI 自动质检 · 已复核</span>
+            </div>
+            <table class="qa">
+              <thead>
+                <tr><th style="width:110px">评分项</th><th style="width:60px">结果</th><th style="width:70px">扣分</th><th>证据（可点击定位录音）</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>AI 身份披露</td><td><span class="chip green">通过</span></td><td>0</td>
+                  <td class="evi">“您好，我是知行咨询的智能助理小回……”<span class="chip">00:00 - 00:06</span></td>
+                </tr>
+                <tr>
+                  <td>录音告知</td><td><span class="chip green">通过</span></td><td>0</td>
+                  <td class="evi">“本次通话会全程录音，您看方便吗？”<span class="chip">00:03 - 00:06</span></td>
+                </tr>
+                <tr>
+                  <td>身份核验</td><td><span class="chip green">通过</span></td><td>0</td>
+                  <td class="evi">“您于 11 月 30 日签收的订单 SO20261118001”<span class="chip">00:08 - 00:15</span></td>
+                </tr>
+                <tr class="redline-row">
+                  <td>信息准确</td><td><span class="chip amber">风险</span></td><td>8</td>
+                  <td class="evi">“续费有优惠”未核实即回应，命中“超范围承诺”<span class="chip">00:15 - 00:21</span></td>
+                </tr>
+                <tr>
+                  <td>结果达成</td><td><span class="chip green">通过</span></td><td>0</td>
+                  <td class="evi">“四分吧，都挺好的。”<span class="chip">00:28 - 00:31</span></td>
+                </tr>
+              </tbody>
+            </table>
+            <div style="margin-top:12px; display:flex; gap:8px">
+              <button class="btn" onclick="toast('已提交人工复核')">人工复核</button>
+              <button class="btn" onclick="toast('已发起申诉')">发起申诉</button>
+              <button class="btn ghost" onclick="toast('已导出质检报告')">导出报告</button>
+            </div>
+          </div>
+
+          <div>
+            <div class="card" style="text-align:center">
+              <div class="card-head"><span class="card-title">综合得分</span><span class="chip">评分卡 v1</span></div>
+              <div class="score-ring">
+                <div class="score-inner"><b>92</b><span>优秀</span></div>
+              </div>
+              <div style="font-size:12px; color:#6b7280; margin-top:10px">红线命中 0 · 抽检结论：通过</div>
+            </div>
+            <div class="card mt">
+              <div class="card-head"><span class="card-title">质检覆盖</span><span class="chip blue">100%</span></div>
+              <div class="list-row"><span class="list-name">AI 全量</span><div class="track"><div class="fill" style="width:100%"></div></div><span class="list-count">486</span></div>
+              <div class="list-row"><span class="list-name">人工抽检</span><div class="track"><div class="fill warn" style="width:5%"></div></div><span class="list-count">24</span></div>
+              <div class="list-row"><span class="list-name">红线复核</span><div class="track"><div class="fill danger" style="width:100%"></div></div><span class="list-count">6</span></div>
+              <div style="margin-top:10px; font-size:11px; color:#9ca3af">人工只复核：随机 5% + 全部红线 + 全部低分</div>
+            </div>
+            <div class="card mt">
+              <div class="card-head"><span class="card-title">校准提示</span></div>
+              <div class="alert">「信息准确」维度近一周 AI 与人工分差 18 分（阈值 15），建议冻结该项并重新标注 100 条。</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ---------------- 演示数据 ---------------- */
+const trend = [
+  { d: '11-26', v: 580 }, { d: '11-27', v: 651 }, { d: '11-28', v: 702 },
+  { d: '11-29', v: 668 }, { d: '11-30', v: 728 }, { d: '12-01', v: 699 }, { d: '12-02', v: 611 }
+];
+
+const customers = {
+  10004: { name: '北京知行咨询', no: 'C-2026-0133', level: 'B', stage: '流失预警', phone: '138****0133', health: 28, hp: 'color:#dc2626', orders: 6, amount: '¥86,400', tickets: 1, last: '2026-10-18', scene: '流失召回', sla: '58m 剩余', slaBad: true, note: '连续 14 天未活跃，高优先级挽留' },
+  10003: { name: '广州南洋智造', no: 'C-2026-0120', level: 'A', stage: '活跃', phone: '138****0120', health: 85, hp: 'color:#16a34a', orders: 12, amount: '¥186,000', tickets: 0, last: '2026-11-25', scene: '服务满意度', sla: '3h 剩余', slaBad: false, note: '工单关后满意度回访' },
+  10009: { name: '上海恒晟贸易', no: 'C-2026-0102', level: 'S', stage: '续费期', phone: '138****0102', health: 41, hp: 'color:#d97706', orders: 18, amount: '¥486,000', tickets: 2, last: '2026-11-02', scene: '续费提醒', sla: '20h 剩余', slaBad: false, note: '合同 12 月到期，健康分下滑' },
+  10008: { name: 'Acme Supply Co.', no: 'C-2026-0164', level: 'A', stage: '续费期', phone: '+1 415***0164', health: 58, hp: 'color:#d97706', orders: 9, amount: '$128,000', tickets: 0, last: '2026-11-11', scene: '交付确认', sla: '28h 剩余', slaBad: false, note: 'US 客户，注意本地 8-21 点' },
+  10006: { name: '苏州迈特精密', no: 'C-2026-0147', level: 'C', stage: '活跃', phone: '138****0147', health: 66, hp: 'color:#d97706', orders: 4, amount: '¥42,000', tickets: 1, last: '2026-10-03', scene: '交付确认', sla: '已超时', slaBad: true, note: '短信先行，未回复再外呼' }
+};
+
+const queue = [
+  { id: 10004, pri: 5, channel: 'CALL' },
+  { id: 10003, pri: 4, channel: 'CALL' },
+  { id: 10009, pri: 5, channel: 'CALL' },
+  { id: 10008, pri: 3, channel: 'CALL' },
+  { id: 10006, pri: 2, channel: 'SMS' }
+];
+
+let currentId = 10004;
+let callTimerId = null;
+let seconds = 0;
+let scriptIndex = 0;
+
+/* ---------------- 渲染 ---------------- */
+function renderBars() {
+  const max = Math.max(...trend.map(t => t.v));
+  document.getElementById('bars').innerHTML = trend.map((t, i) => {
+    const h = Math.max(8, Math.round(t.v / max * 160));
+    return `<div class="bar-col">
+      <div class="bar-num">${t.v}</div>
+      <div class="bar ${i === trend.length - 1 ? 'alt' : ''}" style="height:${h}px"></div>
+      <div class="bar-label">${t.d}</div>
+    </div>`;
+  }).join('');
+}
+
+function renderQueue() {
+  document.getElementById('queue').innerHTML = queue.map(item => {
+    const c = customers[item.id];
+    return `<div class="queue-item ${item.id === currentId ? 'active' : ''}" onclick="selectCustomer(${item.id})">
+      <div class="q-top"><span class="q-name">${c.name}</span><span class="chip ${item.pri >= 5 ? 'red' : item.pri >= 4 ? 'amber' : 'blue'}">P${item.pri}</span></div>
+      <div class="q-meta"><span>${c.scene}</span><span>·</span><span>${item.channel === 'CALL' ? '电话' : '短信'}</span><span class="q-sla ${c.slaBad ? 'chip red' : 'chip green'}">${c.sla}</span></div>
+      <div class="q-sub">${c.note}</div>
+    </div>`;
+  }).join('');
+}
+
+function renderCustomer() {
+  const c = customers[currentId];
+  document.getElementById('custName').innerHTML = `${c.name} <span class="chip ${c.level === 'S' ? 'red' : c.level === 'A' ? 'amber' : 'blue'}">${c.level}</span> <span class="chip">${c.stage}</span>`;
+  document.getElementById('custMeta').innerHTML = `${c.no} · ${c.phone} · 健康分 <b style="${c.hp}">${c.health}</b>`;
+  document.getElementById('mOrders').textContent = c.orders;
+  document.getElementById('mAmount').textContent = c.amount;
+  document.getElementById('mTickets').textContent = c.tickets;
+  document.getElementById('mLast').textContent = c.last;
+  resetCall();
+}
+
+function selectCustomer(id) {
+  currentId = id;
+  renderQueue();
+  renderCustomer();
+  toast('已切换客户：' + customers[id].name);
+}
+
+/* ---------------- 通话演示 ---------------- */
+const script = [
+  { speaker: 'AI', text: '您好，我是知行咨询的智能助理小回，本次通话会全程录音，您看方便吗？', role: 'AI 助理' },
+  { speaker: 'CUSTOMER', text: '可以，你说。', role: '客户' },
+  { speaker: 'AI', text: '您于 11 月 30 日签收的订单 SO20261118001，想确认商品是否完好？', role: 'AI 助理' },
+  { speaker: 'CUSTOMER', text: '收到了，包装挺好，就是我本来想问问续费有没有优惠。', role: '客户' },
+  { speaker: 'AI', text: '感谢反馈，续费优惠需要客户经理为您确认，我这边帮您登记。1 到 5 分您对交付体验打几分？', role: 'AI 助理' },
+  { speaker: 'CUSTOMER', text: '四分吧，都挺好的。', role: '客户' },
+  { speaker: 'AI', text: '感谢您的反馈，已登记续费咨询，祝您生活愉快。如不想再接到此类电话，可以说退订。', role: 'AI 助理' }
+];
+
+function fmt(sec) {
+  const m = String(Math.floor(sec / 60)).padStart(2, '0');
+  const s = String(sec % 60).padStart(2, '0');
+  return m + ':' + s;
+}
+
+function startCall() {
+  resetCall(true);
+  document.getElementById('callDot').style.background = '#22c55e';
+  document.getElementById('callState').textContent = '通话中 · 实时转写';
+  document.getElementById('callBtns').innerHTML =
+    '<button class="btn danger" onclick="endCall()">挂机</button><button class="btn" onclick="toast(\'已转人工，并附结构化摘要卡\')">转人工</button>';
+  document.getElementById('transcript').innerHTML = '';
+  seconds = 0;
+  scriptIndex = 0;
+  callTimerId = setInterval(() => {
+    seconds += 1;
+    document.getElementById('callTimer').textContent = fmt(seconds);
+    if ((seconds === 2 || seconds === 8 || seconds === 16 || seconds === 26 || seconds === 38 || seconds === 46 || seconds === 58) && scriptIndex < script.length) {
+      appendTurn(script[scriptIndex], fmt(seconds));
+      scriptIndex += 1;
+    }
+    if (seconds === 30) {
+      document.getElementById('steps').innerHTML =
+        '<div class="step done">① 开场与身份披露</div><div class="step done">② 身份 / 订单核验</div><div class="step done">③ 交付确认</div><div class="step now">④ 满意度评分</div><div class="step">⑤ 结束与退订提示</div>';
+    }
+  }, 1000);
+}
+
+function appendTurn(turn, time) {
+  const div = document.createElement('div');
+  div.className = 'turn' + (turn.speaker === 'CUSTOMER' ? ' customer' : '');
+  div.innerHTML = `<div class="turn-role">${turn.role}</div><div class="turn-text">${turn.text}</div><div class="turn-time">${time}</div>`;
+  document.getElementById('transcript').appendChild(div);
+  document.getElementById('transcript').scrollTop = 99999;
+}
+
+function resetCall(silent) {
+  if (callTimerId) clearInterval(callTimerId);
+  callTimerId = null;
+  seconds = 0;
+  scriptIndex = 0;
+  document.getElementById('callDot').style.background = '#9ca3af';
+  document.getElementById('callState').textContent = '未开始通话';
+  document.getElementById('callTimer').textContent = '';
+  document.getElementById('callBtns').innerHTML =
+    '<button class="btn primary" onclick="startCall()">发起 AI 外呼</button><button class="btn" onclick="toast(\'已加载完整客户 360\')">客户 360</button>';
+  document.getElementById('steps').innerHTML =
+    '<div class="step done">① 开场与身份披露</div><div class="step done">② 身份 / 订单核验</div><div class="step now">③ 交付确认</div><div class="step">④ 满意度评分</div><div class="step">⑤ 结束与退订提示</div>';
+  if (!silent) {
+    document.getElementById('transcript').innerHTML =
+      '<div style="color:#9ca3af; font-size:12px; padding:8px 0">点击「发起 AI 外呼」体验实时对话与合规提示（演示）。</div>';
+  }
+}
+
+function endCall() {
+  if (callTimerId) clearInterval(callTimerId);
+  callTimerId = null;
+  document.getElementById('callDot').style.background = '#f59e0b';
+  document.getElementById('callState').textContent = '通话结束 · AI 正在生成小结';
+  document.getElementById('callBtns').innerHTML =
+    '<button class="btn primary" onclick="toast(\'已采纳小结并提交结果\')">提交结果</button><button class="btn" onclick="resetCall()">下一条</button>';
+  toast('通话结束，已生成结构化结果与质检任务');
+}
+
+/* ---------------- 导航 ---------------- */
+const titles = { dashboard: '运营看板', workbench: '坐席工作台', qa: '质检中心' };
+document.querySelectorAll('.nav-item').forEach(item => {
+  item.addEventListener('click', () => {
+    const page = item.dataset.page;
+    if (page === 'soon') { toast('该页面在完整版中提供：策略 / 任务 / 话术 / 问卷 / 合规'); return; }
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+    item.classList.add('active');
+    ['dashboard', 'workbench', 'qa'].forEach(p => {
+      document.getElementById('page-' + p).classList.toggle('hidden', p !== page);
+    });
+    document.getElementById('pageTitle').textContent = titles[page] || 'B-回访';
+    if (page === 'workbench') resetCall();
+  });
+});
+
+let toastTimer = null;
+function toast(text) {
+  let el = document.querySelector('.toast');
+  if (!el) {
+    el = document.createElement('div');
+    el.className = 'toast';
+    document.body.appendChild(el);
+  }
+  el.textContent = text;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+}
+
+/* ---------------- 初始化 ---------------- */
+renderBars();
+renderQueue();
+renderCustomer();
+</script>
+</body>
+</html>

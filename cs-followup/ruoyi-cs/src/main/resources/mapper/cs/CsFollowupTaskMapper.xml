@@ -1,0 +1,186 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.cs.mapper.CsFollowupTaskMapper">
+
+    <resultMap id="CsFollowupTaskResult" type="com.ruoyi.cs.domain.CsFollowupTask">
+        <id     property="id"              column="id"/>
+        <result property="tenantId"        column="tenant_id"/>
+        <result property="taskNo"          column="task_no"/>
+        <result property="policyId"        column="policy_id"/>
+        <result property="policyRunId"     column="policy_run_id"/>
+        <result property="customerId"      column="customer_id"/>
+        <result property="contactId"       column="contact_id"/>
+        <result property="bizType"         column="biz_type"/>
+        <result property="bizId"           column="biz_id"/>
+        <result property="scene"           column="scene"/>
+        <result property="channel"         column="channel"/>
+        <result property="executorType"    column="executor_type"/>
+        <result property="seatId"          column="seat_id"/>
+        <result property="priority"        column="priority"/>
+        <result property="status"          column="status"/>
+        <result property="planAt"          column="plan_at"/>
+        <result property="expireAt"        column="expire_at"/>
+        <result property="attemptCount"    column="attempt_count"/>
+        <result property="scriptVersionId" column="script_version_id"/>
+        <result property="resultCode"      column="result_code"/>
+        <result property="intentLevel"     column="intent_level"/>
+        <result property="satisfaction"    column="satisfaction"/>
+        <result property="costAmount"      column="cost_amount"/>
+        <result property="completedAt"     column="completed_at"/>
+        <result property="idempotentKey"   column="idempotent_key"/>
+        <result property="remark"          column="remark"/>
+        <result property="createBy"        column="create_by"/>
+        <result property="createTime"      column="create_time"/>
+        <result property="updateBy"        column="update_by"/>
+        <result property="updateTime"      column="update_time"/>
+        <result property="customerName"    column="customer_name"/>
+        <result property="customerLevel"   column="customer_level"/>
+        <result property="healthScore"     column="health_score"/>
+        <result property="phoneMasked"     column="phone_masked"/>
+        <result property="seatName"        column="seat_name"/>
+        <result property="policyName"      column="policy_name"/>
+    </resultMap>
+
+    <sql id="selectTaskVo">
+        select t.id, t.tenant_id, t.task_no, t.policy_id, t.policy_run_id, t.customer_id, t.contact_id,
+               t.biz_type, t.biz_id, t.scene, t.channel, t.executor_type, t.seat_id, t.priority,
+               t.status, t.plan_at, t.expire_at, t.attempt_count, t.script_version_id, t.result_code,
+               t.intent_level, t.satisfaction, t.cost_amount, t.completed_at, t.idempotent_key,
+               t.remark, t.create_by, t.create_time, t.update_by, t.update_time,
+               c.name as customer_name, c.level as customer_level, c.health_score,
+               s.seat_name, p.policy_name
+        from cs_followup_task t
+        left join cs_customer c on c.id = t.customer_id and c.del_flag = '0'
+        left join cs_seat s on s.id = t.seat_id and s.del_flag = '0'
+        left join cs_followup_policy p on p.id = t.policy_id and p.del_flag = '0'
+    </sql>
+
+    <select id="selectTaskById" resultMap="CsFollowupTaskResult">
+        <include refid="selectTaskVo"/>
+        where t.id = #{id} and t.tenant_id = #{tenantId} and t.del_flag = '0'
+    </select>
+
+    <select id="selectTaskList" parameterType="com.ruoyi.cs.domain.CsFollowupTask" resultMap="CsFollowupTaskResult">
+        <include refid="selectTaskVo"/>
+        <where>
+            t.del_flag = '0' and t.tenant_id = #{tenantId}
+            <if test="taskNo != null and taskNo != ''">and t.task_no like concat('%', #{taskNo}, '%')</if>
+            <if test="customerId != null">and t.customer_id = #{customerId}</if>
+            <if test="seatId != null">and t.seat_id = #{seatId}</if>
+            <if test="status != null and status != ''">and t.status = #{status}</if>
+            <if test="scene != null and scene != ''">and t.scene = #{scene}</if>
+            <if test="channel != null and channel != ''">and t.channel = #{channel}</if>
+            <if test="priority != null">and t.priority = #{priority}</if>
+            <if test="params.beginTime != null and params.beginTime != ''">
+                and t.create_time &gt;= str_to_date(concat(#{params.beginTime}, ' 00:00:00'), '%Y-%m-%d %H:%i:%s')
+            </if>
+            <if test="params.endTime != null and params.endTime != ''">
+                and t.create_time &lt;= str_to_date(concat(#{params.endTime}, ' 23:59:59'), '%Y-%m-%d %H:%i:%s')
+            </if>
+            <!-- 数据权限：由 Service 层注入 params.dataScope -->
+            ${params.dataScope}
+        </where>
+        order by t.priority desc, t.plan_at asc
+    </select>
+
+    <select id="selectWorkbenchQueue" resultMap="CsFollowupTaskResult">
+        <include refid="selectTaskVo"/>
+        where t.del_flag = '0'
+          and t.tenant_id = #{tenantId}
+          and t.seat_id = #{seatId}
+          and t.status in
+          <foreach collection="statusList" item="st" open="(" separator="," close=")">#{st}</foreach>
+        order by t.priority desc, (t.expire_at is null), t.expire_at asc, t.plan_at asc
+        limit #{limit}
+    </select>
+
+    <insert id="insertTask" parameterType="com.ruoyi.cs.domain.CsFollowupTask" useGeneratedKeys="true" keyProperty="id">
+        insert into cs_followup_task
+        (tenant_id, task_no, policy_id, policy_run_id, customer_id, contact_id, biz_type, biz_id, scene,
+         channel, executor_type, seat_id, priority, status, plan_at, expire_at, attempt_count,
+         script_version_id, idempotent_key, remark, create_by, create_time)
+        values
+        (#{tenantId}, #{taskNo}, #{policyId}, #{policyRunId}, #{customerId}, #{contactId}, #{bizType}, #{bizId}, #{scene},
+         #{channel}, #{executorType}, #{seatId}, #{priority}, #{status}, #{planAt}, #{expireAt}, 0,
+         #{scriptVersionId}, #{idempotentKey}, #{remark}, #{createBy}, now(3))
+    </insert>
+
+    <update id="updateStatusCas">
+        update cs_followup_task
+        set status = #{targetStatus},
+            seat_id = coalesce(#{seatId}, seat_id),
+            update_by = #{updateBy},
+            update_time = now(3)
+        where id = #{id} and tenant_id = #{tenantId} and status = #{expectStatus} and del_flag = '0'
+    </update>
+
+    <update id="updateTaskResult" parameterType="com.ruoyi.cs.domain.CsFollowupTask">
+        update cs_followup_task
+        set result_code = #{resultCode},
+            intent_level = #{intentLevel},
+            satisfaction = #{satisfaction},
+            cost_amount = #{costAmount},
+            completed_at = #{completedAt},
+            update_by = #{updateBy},
+            update_time = now(3)
+        where id = #{id} and tenant_id = #{tenantId} and del_flag = '0'
+    </update>
+
+    <update id="incrementAttempt">
+        update cs_followup_task
+        set attempt_count = attempt_count + 1, update_time = now(3)
+        where id = #{id} and tenant_id = #{tenantId} and del_flag = '0'
+    </update>
+
+    <select id="selectExpiredTasks" resultMap="CsFollowupTaskResult">
+        <include refid="selectTaskVo"/>
+        where t.del_flag = '0'
+          and t.tenant_id = #{tenantId}
+          and t.status in ('PENDING_ASSIGN', 'PENDING_RUN', 'RUNNING')
+          and t.expire_at is not null
+          and t.expire_at &lt; #{now}
+        order by t.expire_at asc
+        limit #{limit}
+    </select>
+
+    <select id="countBySeatAndStatus" resultType="int">
+        select count(1) from cs_followup_task
+        where tenant_id = #{tenantId} and seat_id = #{seatId} and del_flag = '0'
+          and status in
+          <foreach collection="statusList" item="st" open="(" separator="," close=")">#{st}</foreach>
+    </select>
+
+    <select id="countTodayTasksByCustomer" resultType="int">
+        select count(1) from cs_followup_task
+        where tenant_id = #{tenantId} and customer_id = #{customerId} and del_flag = '0'
+          and create_time &gt;= #{since}
+    </select>
+
+    <select id="selectTodayOverview" resultType="java.util.Map">
+        select
+            sum(case when date(create_time) = curdate() then 1 else 0 end)              as created,
+            sum(case when date(completed_at) = curdate() then 1 else 0 end)             as completed,
+            sum(case when status = 'EXPIRED' and date(update_time) = curdate() then 1 else 0 end) as expired,
+            sum(case when status in ('PENDING_RUN','PENDING_ASSIGN') then 1 else 0 end) as pending,
+            sum(case when date(create_time) = curdate() and executor_type = 'AI' then 1 else 0 end) as aiTasks
+        from cs_followup_task
+        where tenant_id = #{tenantId} and del_flag = '0'
+    </select>
+
+    <select id="selectHandoffReasonStats" resultType="java.util.Map">
+        select handoff_reason as code, count(1) as cnt
+        from cs_call_session
+        where tenant_id = #{tenantId} and handoff_reason is not null and start_at &gt;= #{since}
+        group by handoff_reason
+        order by cnt desc
+    </select>
+
+    <insert id="insertTaskLog">
+        insert into cs_task_log
+        (tenant_id, task_id, from_status, to_status, action, operator_id, reason, trace_id, create_time)
+        values
+        (#{tenantId}, #{taskId}, #{fromStatus}, #{toStatus}, #{action}, #{operatorId}, #{reason}, #{traceId}, now(3))
+    </insert>
+
+</mapper>

@@ -1,0 +1,31 @@
+# 合并到 ruoyi-admin/src/main/resources/application.yml
+cs:
+  # 单租户部署为 0；多租户时由 JWT 的 tenantId 覆盖
+  default-tenant-id: 0
+  # 自动外呼总开关（合规事故时一键关闭，保留人工与短信）
+  auto-dial-enabled: true
+  default-chat-model: qwen-plus
+
+  compliance:
+    # 无有效同意记录一律拒绝拨号（服务端硬闸门）
+    require-consent: true
+    default-window-start: "09:00"
+    default-window-end: "20:00"
+    default-timezone: Asia/Shanghai
+    # 频次：24 小时 / 7 天 / 最小间隔
+    max-per-day: 3
+    max-per-week: 5
+    min-interval-hours: 24
+
+  ai:
+    # OpenAI 兼容网关；也可指向自建 vLLM / OneAPI / OmniRoute
+    base-url: ${CS_AI_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
+    # 必须由环境变量或 KMS 注入，禁止提交明文
+    api-key: ${CS_AI_API_KEY:}
+    timeout-seconds: 30
+    max-retries: 2
+
+# RuoYi 定时任务示例（sys_job 中配置 invokeTarget 即可，无需改代码）
+# csSlaScanTask.expireOverdueTasks()   0 */5 * * * ?
+# csPolicyScanTask.run()               0 0 2 * * ?
+# csCallReconcileTask.run()            0 */5 * * * ?
