@@ -141,7 +141,8 @@ def content(age: int | None = None) -> dict:
 # ------------------------------------------------------------------ 账号
 @router.post("/auth/family")
 def create_family(body: FamilyIn, request: Request) -> dict:
-    _limit(f"family:new:{_ip(request)}", 20, 3600)
+    # 60/h：共享出口（学校/小区 NAT）里 20 次太容易误伤真实用户
+    _limit(f"family:new:{_ip(request)}", 60, 3600)
     fam = svc.create_family(body.pin)
     return {**fam, "token": issue_token({"role": "parent", "family_id": fam["family_id"]})}
 
