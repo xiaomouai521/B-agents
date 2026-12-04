@@ -1,0 +1,28 @@
+{
+  "expo": {
+    "name": "星芽英语",
+    "slug": "starsproud",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "starsproud",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "backgroundColor": "#FFF9F0",
+      "resizeMode": "contain"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.starsproud.kids",
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "用于跟读练习时听孩子的发音，只在点击麦克风时录音。"
+      }
+    },
+    "android": {
+      "package": "com.starsproud.kids",
+      "permissions": ["RECORD_AUDIO"]
+    },
+    "extra": {
+      "apiBase": "http://localhost:8080/api/v1"
+    }
+  }
+}

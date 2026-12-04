@@ -1,0 +1,43 @@
+"""星芽英语 · 运行时配置。
+
+设计原则：
+- 默认零密钥可运行（离线 AI 导师 + 本地 SQLite），方便评审与演示；
+- 配置真实 LLM 后自动切换到在线导师，接口契约不变；
+- 儿童产品默认最小化采集：不落库自由文本聊天以外的任何个人身份信息。
+"""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent          # kids/backend
+KIDS_DIR = BASE_DIR.parent                                  # kids
+SEED_DIR = BASE_DIR / "seed"
+H5_DIR = KIDS_DIR / "h5"
+DATA_DIR = Path(os.getenv("STARSPROUT_DATA_DIR", BASE_DIR / "data"))
+
+
+@dataclass(frozen=True)
+class Settings:
+    app_name: str = "StarSprout Kids English API"
+    api_prefix: str = "/api/v1"
+    secret: str = os.getenv("STARSPROUT_SECRET", "dev-only-secret-change-me")
+    token_ttl_seconds: int = int(os.getenv("STARSPROUT_TOKEN_TTL", 60 * 60 * 12))
+
+    db_path: Path = field(default_factory=lambda: DATA_DIR / "starsproud.db")
+    seed_path: Path = field(default_factory=lambda: SEED_DIR / "curriculum.json")
+
+    # LLM：任何 OpenAI 兼容网关 / Anthropic 兼容网关均可，留空则使用离线导师引擎
+    llm_base_url: str = os.getenv("STARSPROUT_LLM_BASE_URL", "")
+    llm_api_key: str = os.getenv("STARSPROUT_LLM_API_KEY", "")
+    llm_model: str = os.getenv("STARSPROUT_LLM_MODEL", "gpt-4o-mini")
+    llm_timeout: float = float(os.getenv("STARSPROUT_LLM_TIMEOUT", "20"))
+
+    # 产品护栏
+    max_daily_minutes: int = int(os.getenv("STARSPROUT_MAX_DAILY_MINUTES", "30"))
+    free_chat_turns_per_day: int = int(os.getenv("STARSPROUT_FREE_CHAT_TURNS", "20"))
+
+
+settings = Settings()
+DATA_DIR.mkdir(parents=True, exist_ok=True)

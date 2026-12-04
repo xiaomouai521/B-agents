@@ -1,0 +1,12 @@
+{
+  "name": "星芽英语 StarSprout",
+  "short_name": "星芽英语",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FFF9F0",
+  "theme_color": "#3E9B5F",
+  "description": "3-12 岁英语启蒙：AI 导师 + 习惯培养 + 成长花园",
+  "icons": [
+    { "src": "/assets/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

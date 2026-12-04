@@ -1,0 +1,147 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import Constants from "expo-constants";
+
+const BASE =
+  process.env.EXPO_PUBLIC_API_BASE ||
+  (Constants.expoConfig?.extra as { apiBase?: string } | undefined)?.apiBase ||
+  "http://localhost:8080/api/v1";
+
+const KEY = "starsproud.session";
+
+export type Child = {
+  id: string;
+  name: string;
+  age: number;
+  avatar: string;
+  daily_goal: number;
+  level: { id: string; name: string; cefr: string; accent: string };
+};
+
+export type Me = {
+  child: Child;
+  progress: {
+    xp: number;
+    coins: number;
+    level: { name: string; name_zh: string; progress: number; next_at: number | null; next_name: string | null };
+    garden: { stage: string; label: string; emoji: string; points: number; progress: number; next_at: number | null };
+    mastery: { mastered: number; total: number; percent: number; skills: Record<string, { mastered: number; total: number; percent: number }> };
+  };
+  habit: {
+    streak: number;
+    best: number;
+    freezes: number;
+    today_minutes: number;
+    goal_minutes: number;
+    goal_done: boolean;
+    message: string;
+    intention?: { cue: string; time: string; days: number[] } | null;
+  };
+  today: { answered: number; correct: number; accuracy: number; speaking: number; reviews: number; minutes: number };
+  quests: { daily: Quest[]; weekly: Quest[] };
+  badges: { id: string; name_zh: string; emoji: string; desc: string; earned: boolean }[];
+  review_due: number;
+};
+
+export type Quest = { id: string; title: string; title_en: string; emoji: string; target: number; progress: number; done: boolean };
+
+export type Item = {
+  id: string;
+  type: "word" | "sentence" | "phonics" | "dialogue" | "story";
+  text: string;
+  answer: string;
+  emoji: string;
+  difficulty: number;
+  skills: string[];
+  options?: string[];
+};
+
+export type Lesson = {
+  session_id: string;
+  items: Item[];
+  plan: { phase: string; title: string; why: string; minutes: number }[];
+  estimated_minutes: number;
+  level: { id: string; cefr: string; accent: string };
+};
+
+export type AnswerFeedback = {
+  correct: boolean;
+  expected: string;
+  zh: string;
+  xp: number;
+  message: string;
+  growth_tip: string;
+  score?: number;
+  tips?: string[];
+  new_badges?: { emoji: string; name_zh: string; desc: string }[];
+};
+
+export type Session = { token: string; role: "child" | "parent"; child?: Child; parentToken?: string; familyCode?: string };
+
+let session: Session | null = null;
+
+export async function loadSession(): Promise<Session | null> {
+  if (session) return session;
+  const raw = await AsyncStorage.getItem(KEY);
+  session = raw ? (JSON.parse(raw) as Session) : null;
+  return session;
+}
+
+export async function saveSession(next: Session | null) {
+  session = next;
+  if (next) await AsyncStorage.setItem(KEY, JSON.stringify(next));
+  else await AsyncStorage.removeItem(KEY);
+}
+
+async function request<T>(path: string, init: { method?: string; body?: unknown; as?: "child" | "parent" } = {}): Promise<T> {
+  const s = await loadSession();
+  const token = init.as === "parent" ? s?.parentToken : s?.token;
+  const res = await fetch(`${BASE}${path}`, {
+    method: init.method || "GET",
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: init.body ? JSON.stringify(init.body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error((data as { detail?: string }).detail || "网络开小差了，再试一次");
+  return data as T;
+}
+
+export const api = {
+  createFamily: (pin: string) => request<{ family_id: string; family_code: string; token: string }>("/auth/family", { method: "POST", body: { pin } }),
+  login: (code: string, pin: string) =>
+    request<{ token: string; code: string; children: Child[] }>("/auth/login", { method: "POST", body: { code, pin } }),
+  createChild: (parentToken: string, body: { name: string; age: number; daily_goal: number }) =>
+    fetch(`${BASE}/children`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${parentToken}` },
+      body: JSON.stringify(body),
+    }).then(async (r) => {
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.detail || "创建失败");
+      return d as { child: Child };
+    }),
+  selectChild: (parentToken: string, childId: string) =>
+    fetch(`${BASE}/children/${childId}/select`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${parentToken}` },
+    }).then(async (r) => {
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.detail || "进入失败");
+      return d as { child: Child; token: string };
+    }),
+  me: () => request<Me>("/me"),
+  startLesson: (kind: "lesson" | "review" = "lesson") => request<Lesson>("/lesson/start", { method: "POST", body: { kind } }),
+  answer: (sessionId: string, body: { item_id: string; response: string; mode: string; latency_ms?: number }) =>
+    request<AnswerFeedback>(`/lesson/${sessionId}/answer`, { method: "POST", body }),
+  complete: (sessionId: string, minutes: number) => request<any>(`/lesson/${sessionId}/complete`, { method: "POST", body: { minutes } }),
+  chat: (message: string) => request<{ reply: string; reply_zh: string; target_words: string[]; question: string; source: string }>("/tutor/chat", { method: "POST", body: { message } }),
+  story: (theme: string) => request<{ text: string; followups: string[] }>("/tutor/story", { method: "POST", body: { theme } }),
+  dailyCard: () => request<{ text: string; zh: string; emoji: string; parent_prompt: string }>("/tutor/daily-card"),
+  intention: (cue: string, time: string) => request("/habits/intention", { method: "POST", body: { cue, time_of_day: time, days: [0, 1, 2, 3, 4, 5, 6] } }),
+  parentOverview: () => request<any>("/parent/overview", { as: "parent" }),
+  parentReport: (childId: string) => request<any>(`/parent/report/${childId}`, { as: "parent" }),
+  setGoal: (childId: string, minutes: number) =>
+    request(`/parent/children/${childId}/goal`, { method: "POST", body: { minutes }, as: "parent" }),
+};

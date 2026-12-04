@@ -1,0 +1,173 @@
+"""SQLite 持久层：表结构 + 轻量查询助手。
+
+生产环境请替换为 PostgreSQL（schema 与仓储函数接口保持不变即可），
+本项目用 SQLite 是为了「一条命令跑起来」，让评审能直接体验闭环。
+"""
+from __future__ import annotations
+
+import sqlite3
+from contextlib import contextmanager
+from typing import Any, Iterable
+
+from .config import settings
+
+SCHEMA = """
+PRAGMA journal_mode=WAL;
+
+CREATE TABLE IF NOT EXISTS families (
+  id          TEXT PRIMARY KEY,
+  code        TEXT NOT NULL UNIQUE,
+  pin_hash    TEXT NOT NULL,
+  plan        TEXT NOT NULL DEFAULT 'free',
+  created_at  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS children (
+  id           TEXT PRIMARY KEY,
+  family_id    TEXT NOT NULL REFERENCES families(id),
+  name         TEXT NOT NULL,
+  age          INTEGER NOT NULL,
+  level_id     TEXT NOT NULL,
+  daily_goal   INTEGER NOT NULL DEFAULT 10,   -- 每日最低分钟数（"地板值"）
+  avatar       TEXT NOT NULL DEFAULT 'sprout',
+  created_at   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_children_family ON children(family_id);
+
+CREATE TABLE IF NOT EXISTS child_state (
+  child_id         TEXT PRIMARY KEY REFERENCES children(id),
+  xp               INTEGER NOT NULL DEFAULT 0,
+  coins            INTEGER NOT NULL DEFAULT 0,
+  streak_current   INTEGER NOT NULL DEFAULT 0,
+  streak_best      INTEGER NOT NULL DEFAULT 0,
+  freezes          INTEGER NOT NULL DEFAULT 1,
+  last_goal_date   TEXT,
+  last_active_date TEXT,
+  garden_points    INTEGER NOT NULL DEFAULT 0,
+  total_minutes    REAL NOT NULL DEFAULT 0,
+  updated_at       TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS item_state (
+  child_id   TEXT NOT NULL,
+  item_id    TEXT NOT NULL,
+  stability  REAL NOT NULL DEFAULT 0,
+  difficulty REAL NOT NULL DEFAULT 5,
+  reps       INTEGER NOT NULL DEFAULT 0,
+  lapses     INTEGER NOT NULL DEFAULT 0,
+  due_at     TEXT,
+  last_grade INTEGER,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (child_id, item_id)
+);
+CREATE INDEX IF NOT EXISTS idx_item_due ON item_state(child_id, due_at);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  id           TEXT PRIMARY KEY,
+  child_id     TEXT NOT NULL,
+  level_id     TEXT NOT NULL,
+  kind         TEXT NOT NULL,             -- lesson | review | story | free
+  status       TEXT NOT NULL,             -- active | completed
+  plan_json    TEXT NOT NULL,
+  started_at   TEXT NOT NULL,
+  completed_at TEXT,
+  minutes      REAL NOT NULL DEFAULT 0,
+  xp           INTEGER NOT NULL DEFAULT 0,
+  correct      INTEGER NOT NULL DEFAULT 0,
+  answered     INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_child ON sessions(child_id, started_at);
+
+CREATE TABLE IF NOT EXISTS practice_events (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  child_id   TEXT NOT NULL,
+  session_id TEXT NOT NULL,
+  item_id    TEXT NOT NULL,
+  skill      TEXT NOT NULL,
+  correct    INTEGER NOT NULL,
+  grade      INTEGER NOT NULL,
+  latency_ms INTEGER,
+  hint_used  INTEGER NOT NULL DEFAULT 0,
+  is_review  INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_events_child ON practice_events(child_id, created_at);
+
+CREATE TABLE IF NOT EXISTS badges (
+  child_id  TEXT NOT NULL,
+  badge_id  TEXT NOT NULL,
+  earned_at TEXT NOT NULL,
+  PRIMARY KEY (child_id, badge_id)
+);
+
+CREATE TABLE IF NOT EXISTS intentions (
+  child_id    TEXT PRIMARY KEY,
+  cue         TEXT NOT NULL,
+  time_of_day TEXT NOT NULL,
+  days_json   TEXT NOT NULL,
+  created_at  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  child_id   TEXT NOT NULL,
+  role       TEXT NOT NULL,
+  content    TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS stories (
+  id         TEXT PRIMARY KEY,
+  child_id   TEXT NOT NULL,
+  theme      TEXT NOT NULL,
+  level_id   TEXT NOT NULL,
+  content    TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS reports (
+  child_id   TEXT NOT NULL,
+  week       TEXT NOT NULL,
+  payload    TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (child_id, week)
+);
+"""
+
+
+def connect() -> sqlite3.Connection:
+    conn = sqlite3.connect(settings.db_path, check_same_thread=False, timeout=10)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys=ON")
+    return conn
+
+
+@contextmanager
+def tx():
+    conn = connect()
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def init_db() -> None:
+    with tx() as conn:
+        conn.executescript(SCHEMA)
+
+
+def q(conn: sqlite3.Connection, sql: str, params: Iterable[Any] = ()) -> list[dict]:
+    return [dict(r) for r in conn.execute(sql, tuple(params)).fetchall()]
+
+
+def q1(conn: sqlite3.Connection, sql: str, params: Iterable[Any] = ()) -> dict | None:
+    row = conn.execute(sql, tuple(params)).fetchone()
+    return dict(row) if row else None
+
+
+def execute(conn: sqlite3.Connection, sql: str, params: Iterable[Any] = ()) -> None:
+    conn.execute(sql, tuple(params))

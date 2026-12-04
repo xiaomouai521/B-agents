@@ -1,0 +1,970 @@
+/* 星芽英语 H5 · 无依赖单页应用
+   设计取舍：不引入框架与构建链，保证「一个 uvicorn 命令就能跑」；
+   所有屏幕共享同一份状态对象，便于后续平移到 React Native 客户端。 */
+
+const API = "/api/v1";
+const LS_KEY = "starsproud.v1";
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const app = $("#app");
+
+const store = {
+  token: null,
+  parentToken: null,
+  role: null,
+  child: null,
+  familyCode: "",
+  me: null,
+  lesson: null,
+};
+
+function loadStore() {
+  try {
+    Object.assign(store, JSON.parse(localStorage.getItem(LS_KEY) || "{}"));
+  } catch (_) {}
+}
+function saveStore() {
+  const { token, parentToken, role, child, familyCode } = store;
+  localStorage.setItem(LS_KEY, JSON.stringify({ token, parentToken, role, child, familyCode }));
+}
+
+function esc(str = "") {
+  return String(str).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+async function api(path, { method = "GET", body, token } = {}) {
+  const useToken = token ?? (store.role === "parent" ? store.parentToken : store.token);
+  const res = await fetch(API + path, {
+    method,
+    headers: {
+      "Content-Type": "application/json",
+      ...(useToken ? { Authorization: `Bearer ${useToken}` } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (res.status === 401) {
+      store.token = null;
+      store.role = null;
+      saveStore();
+    }
+    throw new Error(data.detail || "网络开小差了，再试一次");
+  }
+  return data;
+}
+
+/* ------------------------------------------------------------------ 语音 */
+let voices = [];
+if ("speechSynthesis" in window) {
+  const load = () => (voices = window.speechSynthesis.getVoices());
+  load();
+  window.speechSynthesis.onvoiceschanged = load;
+}
+
+function speak(text, accent = "en-US") {
+  if (!("speechSynthesis" in window) || !text) return;
+  window.speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = accent;
+  u.rate = 0.86;
+  u.pitch = 1.08;
+  const match = voices.find((v) => v.lang === accent) || voices.find((v) => v.lang.startsWith(accent.slice(0, 2)));
+  if (match) u.voice = match;
+  window.speechSynthesis.speak(u);
+}
+
+function listenOnce(accent = "en-US") {
+  return new Promise((resolve) => {
+    const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Rec) return resolve({ unsupported: true });
+    const rec = new Rec();
+    rec.lang = accent;
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    let done = false;
+    const finish = (value) => {
+      if (done) return;
+      done = true;
+      resolve(value);
+    };
+    rec.onresult = (e) => finish({ text: e.results[0][0].transcript });
+    rec.onerror = () => finish({ error: true });
+    rec.onend = () => finish({ empty: true });
+    try {
+      rec.start();
+    } catch (_) {
+      finish({ error: true });
+    }
+    setTimeout(() => finish({ empty: true }), 8000);
+  });
+}
+
+/* ------------------------------------------------------------------ 小组件 */
+function tabbar(active) {
+  const tabs = [
+    ["today", "☀️", "今日"],
+    ["garden", "🌳", "花园"],
+    ["chat", "💬", "导师"],
+    ["parent", "🏠", "家长"],
+  ];
+  return `<nav class="tabbar">${tabs
+    .map(
+      ([id, icon, label]) =>
+        `<button class="tab ${active === id ? "active" : ""}" data-tab="${id}"><span class="i">${icon}</span>${label}</button>`
+    )
+    .join("")}</nav>`;
+}
+
+function ring(percent, big, small) {
+  return `<div class="ring" style="--p:${Math.min(100, Math.round(percent))}"><span>${big}<small>${small}</small></span></div>`;
+}
+
+function toast(msg) {
+  const el = document.createElement("div");
+  el.textContent = msg;
+  el.style.cssText =
+    "position:fixed;left:50%;bottom:120px;transform:translateX(-50%);background:#22302a;color:#fff;padding:12px 18px;border-radius:14px;font-size:13px;z-index:120;max-width:80%;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.2)";
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 2600);
+}
+
+function celebrate() {
+  const colors = ["#3e9b5f", "#f5b93e", "#ef7a5c", "#5aa9e6", "#9186d8"];
+  const layer = document.createElement("div");
+  layer.className = "celebrate";
+  for (let i = 0; i < 26; i++) {
+    const bit = document.createElement("i");
+    bit.style.left = `${Math.random() * 100}%`;
+    bit.style.top = `${-10 + Math.random() * 20}%`;
+    bit.style.background = colors[i % colors.length];
+    bit.style.animationDelay = `${Math.random() * 0.3}s`;
+    layer.appendChild(bit);
+  }
+  document.body.appendChild(layer);
+  setTimeout(() => layer.remove(), 1600);
+}
+
+/* ------------------------------------------------------------------ 引导 */
+function renderOnboard(mode = "new") {
+  app.innerHTML = `
+    <div class="onboard">
+      <div class="brand">StarSprout · 星芽英语</div>
+      <h1 class="brand-title">每天 1 分钟，<br/>让英语长成一棵树。</h1>
+      <p class="brand-sub">为 3-12 岁设计：AI 导师陪说、间隔复习记牢、成长花园看得见。<br/>不排名、不催命，只和昨天的自己比。</p>
+
+      ${
+        mode === "new"
+          ? `<div class="card">
+              <div class="field"><label>孩子的小名</label><input class="input" id="childName" maxlength="12" placeholder="例如：Lily / 豆豆" /></div>
+              <div class="field"><label>年龄（决定内容与节奏）</label>
+                <div class="age-grid" id="ageGrid">${[3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+                  .map((a) => `<button data-age="${a}" class="${a === 6 ? "on" : ""}">${a}</button>`)
+                  .join("")}</div>
+              </div>
+              <div class="field"><label>家长 PIN（4 位，用于家长区与找回）</label><input class="input" id="pin" inputmode="numeric" maxlength="6" placeholder="例如 1234" /></div>
+              <button class="btn block" id="createBtn">开始第一节课</button>
+              <p class="tiny muted" style="margin:12px 0 0">我们只保存小名和年龄，不收集真实姓名、学校或照片。</p>
+            </div>
+            <div class="divider">已有家庭</div>
+            <button class="btn ghost block" id="toLogin">用家庭码登录</button>`
+          : `<div class="card">
+              <div class="field"><label>家庭码</label><input class="input" id="code" placeholder="6 位家庭码" style="text-transform:uppercase" /></div>
+              <div class="field"><label>家长 PIN</label><input class="input" id="pin" inputmode="numeric" maxlength="6" placeholder="4 位 PIN" /></div>
+              <button class="btn block" id="loginBtn">进入</button>
+            </div>
+            <div class="divider">第一次使用</div>
+            <button class="btn ghost block" id="toNew">创建一个家庭</button>`
+      }
+    </div>`;
+
+  if (mode === "new") {
+    let age = 6;
+    $("#ageGrid").addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-age]");
+      if (!b) return;
+      age = Number(b.dataset.age);
+      $("#ageGrid").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+    });
+    $("#toLogin").onclick = () => renderOnboard("login");
+    $("#createBtn").onclick = async () => {
+      const name = $("#childName").value.trim();
+      const pin = $("#pin").value.trim();
+      if (!name) return toast("先给孩子起个小名吧");
+      if (pin.length < 4) return toast("PIN 至少 4 位");
+      try {
+        const fam = await api("/auth/family", { method: "POST", body: { pin } });
+        store.familyCode = fam.family_code;
+        store.parentToken = fam.token;
+        const created = await api("/children", {
+          method: "POST",
+          body: { name, age, daily_goal: age <= 5 ? 8 : age <= 8 ? 12 : 18 },
+          token: fam.token,
+        });
+        const picked = await api(`/children/${created.child.id}/select`, { method: "POST", token: fam.token });
+        store.token = picked.token;
+        store.role = "child";
+        store.child = picked.child;
+        saveStore();
+        celebrate();
+        location.hash = "#/today";
+      } catch (err) {
+        toast(err.message);
+      }
+    };
+  } else {
+    $("#toNew").onclick = () => renderOnboard("new");
+    $("#loginBtn").onclick = async () => {
+      const code = $("#code").value.trim().toUpperCase();
+      const pin = $("#pin").value.trim();
+      try {
+        const fam = await api("/auth/login", { method: "POST", body: { code, pin } });
+        store.familyCode = fam.code;
+        store.parentToken = fam.token;
+        const kids = fam.children || [];
+        if (!kids.length) {
+          store.role = "parent";
+          saveStore();
+          location.hash = "#/parent";
+          return;
+        }
+        const picked = await api(`/children/${kids[0].id}/select`, { method: "POST", token: fam.token });
+        store.token = picked.token;
+        store.role = "child";
+        store.child = picked.child;
+        saveStore();
+        location.hash = "#/today";
+      } catch (err) {
+        toast(err.message);
+      }
+    };
+  }
+}
+
+/* ------------------------------------------------------------------ 今日 */
+async function renderToday() {
+  if (!store.token) return renderOnboard();
+  app.innerHTML = `<div class="page"><div class="card"><p class="muted">正在准备今天的课…</p></div></div>`;
+  let me;
+  try {
+    me = await api("/me");
+    store.me = me;
+  } catch (err) {
+    if (!store.token) return renderOnboard();
+    app.innerHTML = `<div class="page"><div class="card"><p>${esc(err.message)}</p><button class="btn block" onclick="location.reload()">重试</button></div></div>`;
+    return;
+  }
+  const card = await api("/tutor/daily-card").catch(() => null);
+  const h = new Date().getHours();
+  const greet = h < 11 ? "早上好" : h < 18 ? "下午好" : "晚上好";
+  const p = me.progress;
+  const habit = me.habit;
+  const goalPct = Math.min(100, (habit.today_minutes / habit.goal_minutes) * 100);
+
+  app.innerHTML = `
+    <div class="page">
+      <div class="topbar">
+        <div class="hello">${greet}，${esc(me.child.name)} 的妈妈/爸爸<b>今天也一起长大 🌱</b></div>
+        <div class="avatar">${me.child.avatar === "sprout" ? "🌱" : "⭐"}</div>
+      </div>
+
+      <section class="hero">
+        <div class="streak-chip">🔥 连续 ${habit.streak} 天 · 最长 ${habit.best} 天</div>
+        <h1>${habit.goal_done ? "今天的小目标，完成啦" : "今天只需要 1 分钟"}</h1>
+        <p>${esc(habit.message)}</p>
+        <div class="hero-actions">
+          <button class="btn" id="startLesson">开始今天的课 →</button>
+          ${me.review_due > 0 ? `<button class="btn ghost" id="startReview">复习 ${me.review_due}</button>` : ""}
+        </div>
+      </section>
+
+      <div class="card" style="margin-top:14px">
+        <div class="goal-ring">
+          ${ring(goalPct, Math.round(habit.today_minutes), `/ ${habit.goal_minutes} 分`)}
+          <div style="flex:1">
+            <div class="between"><b style="font-size:15px">今日目标</b><span class="pill ${habit.goal_done ? "leaf" : "sun"}">${habit.goal_done ? "已达标" : "进行中"}</span></div>
+            <p class="tiny muted" style="margin:6px 0 0">地板值 ${habit.goal_minutes} 分钟，做完一节就算达标；多学的部分是礼物，不是任务。</p>
+            <div class="row" style="margin-top:10px;flex-wrap:wrap;gap:8px">
+              <span class="pill">答对 ${me.today.correct}/${me.today.answered}</span>
+              <span class="pill sky">开口 ${me.today.speaking}</span>
+              <span class="pill sun">⚡ ${p.xp} XP</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">今天的小任务 <small>完成 2 个就很好</small></h3>
+        ${me.quests.daily
+          .map(
+            (q) => `<div class="quest ${q.done ? "done" : ""}">
+              <div class="quest-emoji">${q.emoji}</div>
+              <div class="quest-body">
+                <b>${esc(q.title)}</b>
+                <span>${q.progress}/${q.target} · ${esc(q.title_en)}</span>
+                <div class="quest-progress"><i style="width:${(q.progress / q.target) * 100}%"></i></div>
+              </div>
+              <div class="${q.done ? "check" : "muted tiny"}">${q.done ? "✓" : "→"}</div>
+            </div>`
+          )
+          .join("")}
+      </div>
+
+      ${card ? `<div class="card">
+        <h3 class="card-title">给家长的一句话 <small>10 秒就能用</small></h3>
+        <div class="row" style="align-items:flex-start">
+          <div class="quest-emoji" style="background:var(--sky-soft)">${card.emoji}</div>
+          <div style="flex:1">
+            <div style="font-family:var(--en);font-size:19px;font-weight:800">${esc(card.text)}</div>
+            <div class="tiny muted" style="margin-top:2px">${esc(card.zh)}</div>
+            <button class="btn soft small" style="margin-top:10px" id="playCard">🔊 听一遍</button>
+          </div>
+        </div>
+        <p class="tiny muted" style="margin:12px 0 0">${esc(card.parent_prompt)}</p>
+      </div>` : ""}
+
+      <div class="card" style="display:flex;align-items:center;gap:14px">
+        <div style="font-size:38px">${p.garden.emoji}</div>
+        <div style="flex:1">
+          <b style="font-size:14px">${esc(p.garden.label)} · ${p.garden.points} 点成长值</b>
+          <div class="progress-line" style="margin-top:8px"><i style="width:${Math.round(p.garden.progress * 100)}%"></i></div>
+          <p class="tiny muted" style="margin:6px 0 0">再学一点就能进入下一阶段。花园不会枯萎——断一天也不会失去什么。</p>
+        </div>
+      </div>
+    </div>
+    ${tabbar("today")}`;
+
+  $("#startLesson").onclick = () => startLesson("lesson");
+  if ($("#startReview")) $("#startReview").onclick = () => startLesson("review");
+  if ($("#playCard")) $("#playCard").onclick = () => speak(card.text, me.child.level.accent);
+  bindTabs();
+}
+
+/* ------------------------------------------------------------------ 上课 */
+async function startLesson(kind) {
+  app.innerHTML = `<div class="lesson-wrap"><div class="card" style="margin-top:40px;text-align:center"><div style="font-size:44px">🌱</div><p class="muted">正在为你组课…</p></div></div>`;
+  try {
+    const session = await api("/lesson/start", { method: "POST", body: { kind } });
+    store.lesson = {
+      ...session,
+      idx: 0,
+      results: [],
+      startedAt: Date.now(),
+      itemStart: Date.now(),
+      answered: new Set(),
+    };
+    renderLessonItem();
+  } catch (err) {
+    toast(err.message);
+    location.hash = "#/today";
+  }
+}
+
+function lessonProgress(lesson) {
+  const total = lesson.items.length;
+  return lesson.items
+    .map((_, i) => `<i class="${i < lesson.idx ? "ok" : i === lesson.idx ? "on" : ""}"></i>`)
+    .join("");
+}
+
+function modeFor(item, age) {
+  if (item.type === "phonics") return "speak";
+  if (item.type === "sentence" || item.type === "dialogue") return age <= 5 ? "choice" : age <= 8 ? "speak" : "type";
+  return "choice";
+}
+
+function renderLessonItem() {
+  const lesson = store.lesson;
+  const item = lesson.items[lesson.idx];
+  if (!item) return finishLesson();
+  const age = store.me?.child.age ?? 6;
+  const mode = modeFor(item, age);
+  const accent = store.me?.child.level.accent || "en-US";
+
+  app.innerHTML = `
+    <div class="lesson-wrap">
+      <div class="lesson-head">
+        <button class="icon-btn" id="quitLesson">←</button>
+        <div class="dots">${lessonProgress(lesson)}</div>
+        <span class="pill">${lesson.idx + 1}/${lesson.items.length}</span>
+      </div>
+
+      <div class="qcard">
+        <div class="q-emoji">${item.emoji}</div>
+        ${item.type === "phonics"
+          ? `<div class="q-hint" style="font-family:var(--en);letter-spacing:.08em;margin-top:10px">${esc(item.text.split("→")[0])}</div>
+             <div class="q-en">${esc(item.answer)}</div>`
+          : `<div class="q-en">${esc(item.answer)}</div>`}
+        <p class="q-hint">${mode === "speak" ? "听一听，然后大声跟读" : mode === "type" ? "听一听，把它拼出来" : "听一听，选出你听到的"}</p>
+        <button class="speak-btn" id="playItem" aria-label="播放">🔊</button>
+      </div>
+
+      ${
+        mode === "choice"
+          ? `<div class="options" id="options">
+              ${shuffle([...item.options])
+                .map((opt, i) => {
+                  const label = opt.includes("→") ? opt.split("→").pop().trim() : opt;
+                  return `<button class="option" data-opt="${esc(opt)}"><span class="key">${i + 1}</span>${esc(label)}</button>`;
+                })
+                .join("")}
+            </div>`
+          : mode === "type"
+          ? `<div class="typing">
+              <input class="input" id="typed" placeholder="Type the sentence…" autocomplete="off" autocapitalize="off" />
+              <button class="btn block" id="submitType">提交</button>
+            </div>`
+          : `<div style="text-align:center;margin-top:16px">
+              <button class="speak-btn mic" id="micBtn" style="margin:0 auto;width:84px;height:84px;font-size:32px">🎤</button>
+              <p class="tiny muted" style="margin:10px 0 0" id="micHint">点一下，读出来</p>
+              <button class="btn ghost small" style="margin-top:12px" id="typeInstead">改用键盘输入</button>
+            </div>`
+      }
+
+      <div class="feedback-bar" id="feedbackBar"></div>
+    </div>`;
+
+  $("#playItem").onclick = () => speak(item.answer, accent);
+  setTimeout(() => speak(item.answer, accent), 260);
+  $("#quitLesson").onclick = () => {
+    if (confirm("先休息一下？进度会保留在这一节。")) location.hash = "#/today";
+  };
+
+  const submit = (response, mode2) => answerItem(item, response, mode2);
+
+  if (mode === "choice") {
+    $("#options").addEventListener("click", (e) => {
+      const btn = e.target.closest(".option");
+      if (!btn) return;
+      $("#options").querySelectorAll(".option").forEach((b) => (b.disabled = true));
+      submit(btn.dataset.opt, "choice");
+    });
+  } else if (mode === "type") {
+    $("#submitType").onclick = () => {
+      const val = $("#typed").value.trim();
+      if (!val) return toast("先写下你的答案");
+      $("#submitType").disabled = true;
+      submit(val, "type");
+    };
+    $("#typed").addEventListener("keydown", (e) => e.key === "Enter" && $("#submitType").click());
+  } else {
+    let typingMode = false;
+    $("#micBtn").onclick = async () => {
+      $("#micHint").textContent = "正在听…请读出这句话";
+      const res = await listenOnce(accent);
+      if (res.unsupported) {
+        typingMode = true;
+        return renderSpeakFallback(item, submit);
+      }
+      if (res.error || res.empty) {
+        $("#micHint").textContent = "没有听到声音，可以用键盘输入";
+        return renderSpeakFallback(item, submit);
+      }
+      $("#micHint").textContent = `我听到：${res.text}`;
+      submit(res.text, "speak");
+    };
+    $("#typeInstead").onclick = () => renderSpeakFallback(item, submit);
+  }
+}
+
+function renderSpeakFallback(item, submit) {
+  const bar = $("#feedbackBar");
+  bar.innerHTML = `<div class="typing" style="margin-top:0">
+      <input class="input" id="spoken" placeholder="把你读的内容打出来（真实设备用麦克风更准）" />
+      <button class="btn block" id="submitSpeak">检查发音</button>
+    </div>`;
+  $("#spoken").focus();
+  $("#submitSpeak").onclick = () => {
+    const v = $("#spoken").value.trim();
+    if (!v) return toast("先写下你读的内容");
+    $("#submitSpeak").disabled = true;
+    submit(v, "speak");
+  };
+}
+
+async function answerItem(item, response, mode) {
+  const lesson = store.lesson;
+  const latency = Date.now() - lesson.itemStart;
+  let fb;
+  try {
+    fb = await api(`/lesson/${lesson.session_id}/answer`, {
+      method: "POST",
+      body: { item_id: item.id, response, mode, latency_ms: latency, hint_used: false },
+    });
+  } catch (err) {
+    return toast(err.message);
+  }
+  lesson.results.push(fb);
+  lesson.answered.add(item.id);
+  if (mode === "choice" && $("#options")) {
+    $("#options").querySelectorAll(".option").forEach((b) => {
+      if (b.dataset.opt === fb.expected) b.classList.add("ok");
+      if (b.dataset.opt === response && !fb.correct) b.classList.add("bad");
+    });
+  }
+  if (fb.correct) celebrate();
+
+  const bar = $("#feedbackBar");
+  bar.innerHTML = `
+    <div class="feedback ${fb.correct ? "good" : "try"}">
+      <h4>${fb.correct ? "对了！" : "接近了，我们一起看"} <span style="font-weight:600;font-size:13px;color:var(--muted)">+${fb.xp} XP</span></h4>
+      ${fb.correct ? "" : `<p>正确说法：<span class="word">${esc(fb.expected)}</span> · ${esc(fb.zh)}</p>`}
+      ${fb.score !== undefined ? `<p>发音 ${fb.score} 分 · ${esc(fb.message || "")}</p>` : ""}
+      ${fb.tips && fb.tips.length ? `<p style="margin-top:6px">${esc(fb.tips[0])}</p>` : ""}
+      <p style="margin-top:6px;color:var(--muted)">${esc(fb.growth_tip)}</p>
+      ${fb.new_badges?.length ? `<p style="margin-top:8px">🏅 解锁徽章：${fb.new_badges.map((b) => esc(b.emoji + " " + b.name_zh)).join("、")}</p>` : ""}
+    </div>
+    <div class="row" style="margin-top:10px;gap:10px">
+      <button class="btn ghost small" id="replay">🔊 再听一遍</button>
+      <button class="btn small" style="flex:1" id="nextItem">${store.lesson.idx + 1 >= store.lesson.items.length ? "完成本节" : "下一个"}</button>
+    </div>`;
+
+  bar.querySelector("#replay").onclick = () => speak(item.answer, store.me?.child.level.accent);
+  bar.querySelector("#nextItem").onclick = () => {
+    store.lesson.idx += 1;
+    store.lesson.itemStart = Date.now();
+    if (store.lesson.idx >= store.lesson.items.length) finishLesson();
+    else renderLessonItem();
+  };
+
+  if (fb.correct && mode !== "speak") speak(fb.expected, store.me?.child.level.accent);
+}
+
+async function finishLesson() {
+  const lesson = store.lesson;
+  const minutes = Math.max(1, Math.round(((Date.now() - lesson.startedAt) / 60000) * 10) / 10);
+  app.innerHTML = `<div class="lesson-wrap"><div class="card" style="margin-top:60px;text-align:center"><div style="font-size:44px">🌟</div><p class="muted">正在生成本节小结…</p></div></div>`;
+  let done;
+  try {
+    done = await api(`/lesson/${lesson.session_id}/complete`, { method: "POST", body: { minutes } });
+  } catch (err) {
+    toast(err.message);
+    location.hash = "#/today";
+    return;
+  }
+  celebrate();
+  speak("Great job! You learned something new today.", store.me?.child.level.accent);
+  app.innerHTML = `
+    <div class="page">
+      <div class="summary-hero">
+        <div class="big">${done.goal_done ? "🎉" : "🌱"}</div>
+        <h2>${done.goal_done ? "今天的目标达成了" : "这一节完成了"}</h2>
+        <p>${esc(done.streak_message)}</p>
+      </div>
+
+      <div class="card">
+        <div class="grid-3">
+          <div class="metric"><b>${done.correct}/${done.answered}</b><small>答对</small></div>
+          <div class="metric"><b>+${done.xp_earned}</b><small>XP</small></div>
+          <div class="metric"><b>${done.streak}🔥</b><small>连续天</small></div>
+        </div>
+        <div class="row" style="margin-top:14px;gap:12px">
+          <div style="font-size:34px">${done.garden.emoji}</div>
+          <div style="flex:1">
+            <b style="font-size:14px">花园成长到「${esc(done.garden.label)}」</b>
+            <div class="progress-line" style="margin-top:8px"><i style="width:${Math.round(done.garden.progress * 100)}%"></i></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">今天我发现… <small>30 秒复盘</small></h3>
+        <p style="font-size:15px;line-height:1.7;margin:0 0 6px">${esc(done.reflect_prompt.q)}</p>
+        <p class="tiny muted" style="margin:0">${esc(done.reflect_prompt.en)}</p>
+      </div>
+
+      ${done.new_badges?.length ? `<div class="card"><h3 class="card-title">新徽章</h3><div class="badges">${done.new_badges
+        .map((b) => `<div class="badge earned"><div class="e">${b.emoji}</div><small>${esc(b.name_zh)}</small></div>`)
+        .join("")}</div></div>` : ""}
+
+      <div class="row" style="margin-top:16px;gap:10px">
+        <button class="btn ghost" style="flex:1" id="backToday">回今日</button>
+        <button class="btn" style="flex:1.4" id="another">再来一节</button>
+      </div>
+    </div>
+    ${tabbar("today")}`;
+  $("#backToday").onclick = () => (location.hash = "#/today");
+  $("#another").onclick = () => startLesson("lesson");
+  bindTabs();
+}
+
+/* ------------------------------------------------------------------ 花园 */
+async function renderGarden() {
+  if (!store.token) return renderOnboard();
+  const me = await api("/me").catch(() => null);
+  if (!me) return renderOnboard();
+  const p = me.progress;
+  const letter = { seed: "🌰", sprout: "🌱", leaves: "🌿", bud: "🌷", bloom: "🌻", tree: "🌳", forest: "🌲" }[p.garden.stage];
+
+  app.innerHTML = `
+    <div class="page">
+      <div class="topbar"><div class="hello">成长花园<b>不看排名，只看自己</b></div><div class="avatar">${letter}</div></div>
+
+      <div class="garden-hero">
+        <div class="garden-scene">
+          ${Array.from({ length: 10 })
+            .map((_, i) => `<span style="opacity:${i < Math.max(1, Math.round(p.garden.progress * 10)) ? 1 : 0.18}">${i % 3 === 0 ? letter : i % 3 === 1 ? "🌿" : "🌱"}</span>`)
+            .join("")}
+          <div class="soil"></div>
+        </div>
+        <b style="font-size:16px">${esc(p.garden.label)}</b>
+        <p class="tiny muted" style="margin:4px 0 10px">${p.garden.points} 成长值 ${p.garden.next_at ? `· 距离下一阶段还有 ${p.garden.next_at - p.garden.points}` : "· 已长成小小森林"}</p>
+        <div class="progress-line"><i style="width:${Math.round(p.garden.progress * 100)}%"></i></div>
+      </div>
+
+      <div class="card">
+        <div class="between">
+          <h3 class="card-title" style="margin:0">等级 · ${esc(p.level.name_zh)}</h3>
+          <span class="pill sun">⚡ ${p.xp} XP</span>
+        </div>
+        <div class="progress-line" style="margin:12px 0 8px"><i style="width:${Math.round(p.level.progress * 100)}%"></i></div>
+        <p class="tiny muted" style="margin:0">${p.level.next_at ? `再获得 ${p.level.next_at - p.xp} XP 升到「${p.level.next_name}」` : "已达到最高阶段，接下来是把它用出来"}</p>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">能力雷达 <small>CEFR ${esc(me.child.level.cefr)}</small></h3>
+        ${Object.entries(p.mastery.skills)
+          .map(([k, v]) => {
+            const label = { listening: "听力", speaking: "口语", vocabulary: "词汇", phonics: "拼读", reading: "阅读", grammar: "语法" }[k] || k;
+            return `<div class="skill-row"><span>${label}</span><div class="bar"><i style="width:${Math.round(v.percent * 100)}%"></i></div><b>${v.mastered}/${v.total}</b></div>`;
+          })
+          .join("")}
+        <p class="tiny muted" style="margin:8px 0 0">「掌握」= 能在间隔复习里稳定回忆，而不是一次答对。</p>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">徽章墙 <small>${me.badges.filter((b) => b.earned).length}/${me.badges.length}</small></h3>
+        <div class="badges">
+          ${me.badges
+            .map((b) => `<div class="badge ${b.earned ? "earned" : ""}" title="${esc(b.desc)}"><div class="e">${b.emoji}</div><small>${esc(b.name_zh)}</small></div>`)
+            .join("")}
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">本周任务</h3>
+        ${me.quests.weekly
+          .map(
+            (q) => `<div class="quest ${q.done ? "done" : ""}"><div class="quest-emoji">${q.emoji}</div>
+              <div class="quest-body"><b>${esc(q.title)}</b><span>${q.progress}/${q.target}</span>
+              <div class="quest-progress"><i style="width:${(q.progress / q.target) * 100}%"></i></div></div>
+              <div class="${q.done ? "check" : "muted tiny"}">${q.done ? "✓" : "→"}</div></div>`
+          )
+          .join("")}
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">我的习惯计划 <small>如果…那么…</small></h3>
+        ${
+          me.habit.intention
+            ? `<p style="font-size:14px;line-height:1.7;margin:0 0 8px">每天 <b>${esc(me.habit.intention.time)}</b>，${esc(me.habit.intention.cue)}，我就打开星芽学 1 分钟。</p>
+               <button class="btn ghost small" id="editIntention">调整计划</button>`
+            : `<p class="tiny muted" style="margin:0 0 10px">给自己一个具体的「触发点」，比「我要坚持」有用 3 倍。</p>
+               <button class="btn soft small" id="editIntention">设一个 1 分钟计划</button>`
+        }
+      </div>
+    </div>
+    ${tabbar("garden")}`;
+
+  $("#editIntention").onclick = () => openIntentionSheet(me.habit.intention);
+  bindTabs();
+}
+
+function openIntentionSheet(current) {
+  const layer = $("#sheet");
+  layer.hidden = false;
+  layer.innerHTML = `
+    <div class="sheet-mask"></div>
+    <div class="sheet">
+      <h3>我的 1 分钟计划</h3>
+      <p>习惯不是靠意志力，是靠「固定的触发点」。写得越具体，越容易自动发生。</p>
+      <div class="field"><label>什么时候</label><input class="input" type="time" id="iTime" value="${current?.time || "19:30"}" /></div>
+      <div class="field"><label>在什么之后（触发点）</label><input class="input" id="iCue" value="${esc(current?.cue || "晚饭后")}" placeholder="例如：晚饭后 / 洗完澡" /></div>
+      <div class="row" style="margin-top:6px;gap:10px">
+        <button class="btn ghost" style="flex:1" id="cancelI">先不设</button>
+        <button class="btn" style="flex:1.4" id="saveI">保存计划</button>
+      </div>
+      <p class="tiny muted" style="margin-top:14px">允许中断：每周有 1 次「自动补签」，断了也不会清零。连续性重要，但不该用焦虑换。</p>
+    </div>`;
+  layer.querySelector(".sheet-mask").onclick = () => (layer.hidden = true);
+  $("#cancelI").onclick = () => (layer.hidden = true);
+  $("#saveI").onclick = async () => {
+    try {
+      await api("/habits/intention", {
+        method: "POST",
+        body: { cue: $("#iCue").value.trim() || "晚饭后", time_of_day: $("#iTime").value, days: [0, 1, 2, 3, 4, 5, 6] },
+      });
+      layer.hidden = true;
+      toast("计划已保存，今晚就开始");
+      renderGarden();
+    } catch (err) {
+      toast(err.message);
+    }
+  };
+}
+
+/* ------------------------------------------------------------------ 导师 */
+async function renderChat() {
+  if (!store.token) return renderOnboard();
+  const me = store.me || (await api("/me"));
+  store.me = me;
+  const accent = me.child.level.accent;
+  app.innerHTML = `
+    <div class="chat-page">
+      <div class="topbar">
+        <div class="hello">Sprout 导师<b>今天想聊什么？</b></div>
+        <div class="avatar" style="background:var(--sky-soft)">🌱</div>
+      </div>
+      <div class="chat-scroll" id="chatScroll">
+        <div class="bubble tutor">
+          <div class="en">Hi ${esc(me.child.name)}! I'm Sprout. We can talk about anything you like — in English, one small step at a time. What made you smile today?</div>
+          <div class="zh">我是小芽。今天有什么让你开心的事吗？用中文说也可以，我教你怎么用英语说。</div>
+          <button class="speak-inline" data-say="Hi! I'm Sprout. What made you smile today?">🔊 听一遍</button>
+        </div>
+      </div>
+      <div class="chips" id="chips">
+        ${["Tell me a story", "Let's play a game", "What does apple mean?", "I'm 6 years old", "I like dinosaurs"]
+          .map((c) => `<button class="chip" data-chip="${esc(c)}">${esc(c)}</button>`)
+          .join("")}
+      </div>
+      <div class="composer">
+        <input class="input" id="msg" placeholder="说点什么…" autocomplete="off" />
+        <button class="btn" id="send">发送</button>
+      </div>
+      ${tabbar("chat")}
+    </div>`;
+
+  const scroll = $("#chatScroll");
+  const addBubble = (html) => {
+    scroll.insertAdjacentHTML("beforeend", html);
+    scroll.scrollTop = scroll.scrollHeight;
+  };
+
+  const send = async (text) => {
+    if (!text.trim()) return;
+    addBubble(`<div class="bubble child">${esc(text)}</div>`);
+    $("#msg").value = "";
+    addBubble(`<div class="bubble tutor" id="thinking"><div class="en muted">Sprout is thinking…</div></div>`);
+    try {
+      const res = await api("/tutor/chat", { method: "POST", body: { message: text } });
+      $("#thinking")?.remove();
+      addBubble(`<div class="bubble tutor">
+          <div class="en">${esc(res.reply)}</div>
+          <div class="zh">${esc(res.reply_zh)}</div>
+          <button class="speak-inline" data-say="${esc(res.reply)}">🔊 听一遍</button>
+        </div>`);
+      speak(res.reply, accent);
+    } catch (err) {
+      $("#thinking")?.remove();
+      addBubble(`<div class="bubble tutor"><div class="en">${esc(err.message)}</div></div>`);
+    }
+  };
+
+  $("#send").onclick = () => send($("#msg").value);
+  $("#msg").addEventListener("keydown", (e) => e.key === "Enter" && send($("#msg").value));
+  $("#chips").addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-chip]");
+    if (chip) send(chip.dataset.chip);
+  });
+  scroll.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-say]");
+    if (b) speak(b.dataset.say, accent);
+  });
+  bindTabs();
+}
+
+/* ------------------------------------------------------------------ 家长 */
+let parentUnlocked = false; // 每次打开 App 需重新验证一次家长 PIN（儿童产品的基本门禁）
+
+async function renderParent() {
+  if (!store.parentToken || !parentUnlocked) {
+    app.innerHTML = `
+      <div class="page parent">
+        <div class="topbar"><div class="hello">家长区<b>需要 PIN 验证</b></div><div class="avatar">🏠</div></div>
+        <div class="card">
+          <h3 class="card-title">进入家长区</h3>
+          <p class="tiny muted" style="margin:0 0 12px">家长区可以看到学习报告、薄弱词和本周建议。孩子无法进入（需要 PIN）。</p>
+          <div class="field"><label>家庭码</label><input class="input" id="pCode" value="${esc(store.familyCode || "")}" placeholder="6 位家庭码" style="text-transform:uppercase" /></div>
+          <div class="field"><label>PIN</label><input class="input" id="pPin" inputmode="numeric" maxlength="6" placeholder="4 位 PIN" /></div>
+          <button class="btn block" id="pLogin">进入</button>
+          <p class="tiny muted" style="margin-top:12px">忘记家庭码？在家长手机上用创建时的 PIN 无法找回，需要重新建立家庭（数据保留在本机后端）。</p>
+        </div>
+      </div>${tabbar("parent")}`;
+    bindTabs();
+    $("#pLogin").onclick = async () => {
+      try {
+        const fam = await api("/auth/login", {
+          method: "POST",
+          body: { code: $("#pCode").value.trim().toUpperCase(), pin: $("#pPin").value.trim() },
+        });
+        store.parentToken = fam.token;
+        store.familyCode = fam.code;
+        store.role = "parent";
+        parentUnlocked = true;
+        saveStore();
+        renderParent();
+      } catch (err) {
+        toast(err.message);
+      }
+    };
+    return;
+  }
+
+  app.innerHTML = `<div class="page parent"><div class="card"><p class="muted">正在汇总本周学习…</p></div></div>`;
+  let ov;
+  try {
+    ov = await api("/parent/overview", { token: store.parentToken });
+  } catch (err) {
+    store.parentToken = null;
+    saveStore();
+    return renderParent();
+  }
+  const kid = ov.children[0];
+  if (!kid) {
+    app.innerHTML = `<div class="page parent"><div class="card"><p>还没有孩子档案。</p></div></div>${tabbar("parent")}`;
+    return bindTabs();
+  }
+  const report = await api(`/parent/report/${kid.child.id}`, { token: store.parentToken }).catch(() => null);
+  const m = kid.mastery;
+
+  app.innerHTML = `
+    <div class="page parent">
+      <div class="topbar"><div class="hello">家长区<b>${esc(kid.child.name)} · ${kid.child.age} 岁 · CEFR ${esc(kid.child.level.cefr)}</b></div><div class="avatar">🏠</div></div>
+
+      <div class="card">
+        <h3 class="card-title">今天 <small>地板值 ${kid.habit.goal_minutes} 分钟</small></h3>
+        <div class="grid-3">
+          <div class="metric"><b>${kid.today.minutes}</b><small>分钟</small></div>
+          <div class="metric"><b>${Math.round(kid.today.accuracy * 100)}%</b><small>正确率</small></div>
+          <div class="metric"><b>${kid.habit.streak}</b><small>连续天</small></div>
+        </div>
+        <p class="tiny muted" style="margin:12px 0 0">${esc(kid.habit.message)}</p>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">本周概览 <small>${kid.week.days} 天有学习</small></h3>
+        <div class="grid-3">
+          <div class="metric"><b>${Math.round(kid.week.minutes * 10) / 10}</b><small>分钟</small></div>
+          <div class="metric"><b>${kid.week.speaking}</b><small>开口次数</small></div>
+          <div class="metric"><b>${kid.review_due}</b><small>待复习</small></div>
+        </div>
+        <div class="progress-line" style="margin-top:14px"><i style="width:${Math.round(m.percent * 100)}%"></i></div>
+        <p class="tiny muted" style="margin:8px 0 0">已稳定掌握 ${m.mastered}/${m.total} 个表达（${Math.round(m.percent * 100)}% 本级内容）。</p>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">能力分布</h3>
+        ${Object.entries(m.skills)
+          .map(([k, v]) => {
+            const label = { listening: "听力", speaking: "口语", vocabulary: "词汇", phonics: "拼读", reading: "阅读", grammar: "语法" }[k] || k;
+            return `<div class="skill-row"><span>${label}</span><div class="bar"><i style="width:${Math.round(v.percent * 100)}%"></i></div><b>${Math.round(v.percent * 100)}%</b></div>`;
+          })
+          .join("")}
+      </div>
+
+      ${
+        kid.weak_items.length
+          ? `<div class="card"><h3 class="card-title">还不稳的表达 <small>别考他，指认就好</small></h3>
+              <div class="stack">${kid.weak_items
+                .map((w) => `<div class="between"><span style="font-family:var(--en);font-weight:700">${esc(w.text.split("→").pop().trim())}</span><span class="tiny muted">${esc(w.zh)}</span></div>`)
+                .join("")}</div></div>`
+          : ""
+      }
+
+      ${report ? `<div class="card">
+        <h3 class="card-title">本周学习报告 <small>${esc(report.week)}</small></h3>
+        <div class="stack" style="margin-bottom:10px">${report.highlights.map((x) => `<div class="tiny">· ${esc(x)}</div>`).join("")}</div>
+        <div class="warn">${esc(report.watch[0])}</div>
+        <p style="font-size:13px;line-height:1.7;margin:12px 0 0"><b>本周在家可以这样玩：</b>${esc(report.home_activity)}</p>
+      </div>` : ""}
+
+      <div class="card">
+        <h3 class="card-title">设置</h3>
+        <div class="field"><label>每日目标（分钟）</label>
+          <div class="row" style="gap:8px">
+            ${[5, 10, 15, 20].map((v) => `<button class="btn ${kid.habit.goal_minutes === v ? "" : "ghost"} small" data-goal="${v}" style="flex:1">${v}</button>`).join("")}
+          </div>
+        </div>
+        <p class="tiny muted" style="margin:10px 0 0">建议 3-5 岁 5-8 分钟，6-8 岁 10-15 分钟，9-12 岁 15-20 分钟。短而稳定优于长而偶发。</p>
+      </div>
+
+      <div class="note">
+        <b>隐私与安全</b><br/>
+        我们只保存小名、年龄与学习记录，不收集真实姓名、学校、位置或照片。AI 对话不用于训练模型，家长可随时清除本机数据。产品符合儿童在线隐私的「最小必要」原则；在中国大陆上线还需完成《儿童个人信息网络保护规定》合规评估与算法备案。
+      </div>
+
+      <div class="row" style="margin-top:16px;gap:10px">
+        <button class="btn ghost small" style="flex:1" id="backChild">回到孩子端</button>
+        <button class="btn ghost small" style="flex:1" id="resetAll">清除本机数据</button>
+      </div>
+      <p class="tiny muted" style="text-align:center;margin:18px 0 0">家庭码 ${esc(store.familyCode || "—")} · 星芽英语 StarSprout v1.0</p>
+    </div>
+    ${tabbar("parent")}`;
+
+  app.querySelectorAll("[data-goal]").forEach((b) => {
+    b.onclick = async () => {
+      try {
+        await api(`/parent/children/${kid.child.id}/goal`, { method: "POST", body: { minutes: Number(b.dataset.goal) }, token: store.parentToken });
+        toast("目标已更新");
+        renderParent();
+      } catch (err) {
+        toast(err.message);
+      }
+    };
+  });
+  $("#backChild").onclick = () => (location.hash = "#/today");
+  $("#resetAll").onclick = () => {
+    if (!confirm("清除本机的登录状态？后端的家庭数据不会被删除。")) return;
+    localStorage.removeItem(LS_KEY);
+    location.hash = "#/today";
+    location.reload();
+  };
+  bindTabs();
+}
+
+/* ------------------------------------------------------------------ 路由 */
+function bindTabs() {
+  app.querySelectorAll("[data-tab]").forEach((btn) => {
+    btn.onclick = () => (location.hash = `#/${btn.dataset.tab}`);
+  });
+}
+
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+async function router() {
+  const route = (location.hash || "#/today").replace("#/", "").split("?")[0];
+  if (!store.token && !["today", "parent"].includes(route)) {
+    return renderOnboard();
+  }
+  // 从家长区返回孩子端时恢复孩子身份（两个令牌并存，按路由切换）
+  if (["today", "garden", "chat", "lesson"].includes(route) && store.token) {
+    store.role = "child";
+  }
+  switch (route) {
+    case "lesson":
+      if (!store.lesson) return startLesson("lesson");
+      return renderLessonItem();
+    case "garden": {
+      // 花园需要孩子 token；家长态下先切回
+      if (store.role !== "child" && store.token) store.role = "child";
+      return renderGarden();
+    }
+    case "chat":
+      return renderChat();
+    case "parent":
+      return renderParent();
+    default:
+      return renderToday();
+  }
+}
+
+window.addEventListener("hashchange", router);
+loadStore();
+router();
