@@ -8,6 +8,9 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 
+import time
+from datetime import datetime, timezone
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
@@ -40,9 +43,70 @@ app.add_middleware(
 )
 
 
+# ------------------------------------------------------------------ 轻量可观测性
+# 进程内计数器：演示环境不需要 Prometheus，但要能回答「有没有 5xx、哪里慢、限流打了多少」。
+_METRICS: dict = {
+    "started_at": datetime.now(timezone.utc).isoformat(),
+    "requests": 0,
+    "errors_5xx": 0,
+    "rate_limited": 0,
+    "total_ms": 0.0,
+    "by_status": {},
+    "by_path": {},
+}
+for _bucket in ("by_status", "by_path"):
+    _METRICS[_bucket] = {}
+
+
+@app.middleware("http")
+async def _count_requests(request: Request, call_next):
+    started = time.perf_counter()
+    response = await call_next(request)
+    elapsed = (time.perf_counter() - started) * 1000
+    path = request.url.path
+    # 静态资源不进统计，只看 API
+    if path.startswith("/api/"):
+        key = path
+        if key.startswith("/api/v1/lesson/"):
+            key = "/api/v1/lesson/{sid}/" + path.rsplit("/", 1)[-1]
+        _METRICS["requests"] += 1
+        _METRICS["total_ms"] += elapsed
+        if response.status_code >= 500:
+            _METRICS["errors_5xx"] += 1
+        if response.status_code == 429:
+            _METRICS["rate_limited"] += 1
+        _METRICS["by_status"][response.status_code] = _METRICS["by_status"].get(response.status_code, 0) + 1
+        bucket = _METRICS["by_path"].setdefault(key, {"count": 0, "ms": 0.0, "slowest_ms": 0.0})
+        bucket["count"] += 1
+        bucket["ms"] += elapsed
+        bucket["slowest_ms"] = max(bucket["slowest_ms"], elapsed)
+    return response
+
+
 @app.get("/api/v1/health")
 def health() -> dict:
     return {"ok": True, "app": "starsproud-kids", "llm": "online" if settings.llm_api_key else "offline"}
+
+
+@app.get("/api/v1/metrics")
+def metrics() -> dict:
+    requests = max(1, _METRICS["requests"])
+    slow = sorted(
+        (
+            {"path": k, "count": v["count"], "avg_ms": round(v["ms"] / v["count"], 1), "max_ms": round(v["slowest_ms"], 1)}
+            for k, v in _METRICS["by_path"].items()
+        ),
+        key=lambda x: -x["max_ms"],
+    )[:8]
+    return {
+        "uptime_since": _METRICS["started_at"],
+        "requests": _METRICS["requests"],
+        "avg_ms": round(_METRICS["total_ms"] / requests, 1),
+        "errors_5xx": _METRICS["errors_5xx"],
+        "rate_limited": _METRICS["rate_limited"],
+        "by_status": _METRICS["by_status"],
+        "slowest": slow,
+    }
 
 
 @app.get("/api/v1/health/echo")

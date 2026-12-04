@@ -68,16 +68,27 @@ def login_family(code: str, pin: str) -> dict:
     return {"family_id": fam["id"], "code": fam["code"], "plan": fam["plan"], "children": kids}
 
 
-def create_child(family_id: str, name: str, age: int, daily_goal: int = 10, avatar: str = "sprout") -> dict:
+def create_child(
+    family_id: str,
+    name: str,
+    age: int,
+    daily_goal: int = 10,
+    avatar: str = "sprout",
+    consent: bool = False,
+) -> dict:
     if not 3 <= age <= 12:
         raise HTTPException(status_code=400, detail="目前支持 3-12 岁")
+    if not consent:
+        # COPPA / GDPR-K 的最低要求：没有监护人同意，不建儿童档案
+        raise HTTPException(status_code=400, detail="需要监护人同意后才能创建孩子档案")
     level = cur.level_for_age(age)
     cid = uuid.uuid4().hex
     with tx() as conn:
         conn.execute(
-            "INSERT INTO children(id, family_id, name, age, level_id, daily_goal, avatar, created_at)"
-            " VALUES (?,?,?,?,?,?,?,?)",
-            (cid, family_id, name.strip()[:24], age, level.id, max(5, min(30, daily_goal)), avatar, now()),
+            "INSERT INTO children(id, family_id, name, age, level_id, daily_goal, avatar, consent_at, created_at)"
+            " VALUES (?,?,?,?,?,?,?,?,?)",
+            (cid, family_id, name.strip()[:24], age, level.id, max(5, min(30, daily_goal)),
+             avatar, now(), now()),
         )
         conn.execute(
             "INSERT INTO child_state(child_id, updated_at) VALUES (?,?)", (cid, now())
@@ -539,6 +550,7 @@ def answer(
             reps=card_row["reps"] if card_row else 0,
             lapses=card_row["lapses"] if card_row else 0,
             due_at=card_row["due_at"] if card_row else None,
+            last_review_at=card_row["updated_at"] if card_row else None,
         )
 
         # 记忆排程只由「回忆」或常规练习推进：
@@ -762,7 +774,14 @@ def review_queue(child_id: str, limit: int = 12) -> dict:
         item = cur.item(r["item_id"])
         if not item:
             continue
-        card = Card(r["stability"], r["difficulty"], r["reps"], r["lapses"], r["due_at"])
+        card = Card(
+            stability=r["stability"],
+            difficulty=r["difficulty"],
+            reps=r["reps"],
+            lapses=r["lapses"],
+            due_at=r["due_at"],
+            last_review_at=r["updated_at"],
+        )
         scored.append((priority(card), item))
     scored.sort(key=lambda x: x[0], reverse=True)
     return {
@@ -915,6 +934,7 @@ def weekly_report(child_id: str) -> dict:
             " ORDER BY id DESC LIMIT 20",
             (child_id,),
         )
+        speaking = _speaking_trend(conn, child_id)
     week = f"{today().isocalendar()[0]}-W{today().isocalendar()[1]}"
     level = cur.level(child["level_id"])
     weak_words = [cur.item(i).text for i in weak if cur.item(i)]
@@ -949,6 +969,7 @@ def weekly_report(child_id: str) -> dict:
             if weak_words else ["没有明显薄弱项，继续保持。"]
         ),
         "home_activity": _home_activity(weak_words, child["age"]),
+        "speaking": speaking,
         "questions_asked": len(chats),
         "ai_note": "本报告由规则引擎生成，未使用孩子的自由对话原文做训练；对话仅用于当轮教学。",
     }
@@ -963,3 +984,215 @@ def _home_activity(weak: list[str], age: int) -> str:
     if age <= 8:
         return f"和孩子轮流用 \"{word}\" 造句，说不出来可以换一个词，但要说出完整句子。"
     return f"请孩子当小老师，用 \"{word}\" 教你一句英语，并解释给你听——输出是最好的复习。"
+
+
+# ------------------------------------------------------------------ 解码读物
+READER_XP_CORRECT = 10
+READER_XP_ATTEMPT = 4
+
+
+def _child_level(child: dict):
+    return cur.level(child["level_id"])
+
+
+def reader_list(child_id: str) -> dict:
+    """当前级别有哪些读物、读过没有。读完的题按天幂等，不重复加 XP。"""
+    child = get_child(child_id)
+    level = _child_level(child)
+    with tx() as conn:
+        rows = q(
+            conn,
+            "SELECT unit_id, correct, day FROM reader_events WHERE child_id=? ORDER BY day DESC",
+            (child_id,),
+        )
+    done = {r["unit_id"]: r for r in rows}
+    readers = [
+        {
+            "unit_id": unit.id,
+            "title": reader.title,
+            "title_zh": reader.title_zh,
+            "word_count": reader.word_count,
+            "minutes": reader.minutes,
+            "done": unit.id in done,
+            "correct": bool(done[unit.id]["correct"]) if unit.id in done else None,
+        }
+        for unit, reader in cur.readers(level.id)
+    ]
+    return {"level": level.id, "cefr": level.cefr, "readers": readers, "done": len(done)}
+
+
+def reader_get(child_id: str, unit_id: str) -> dict:
+    child = get_child(child_id)
+    level = _child_level(child)
+    if unit_id not in {u.id for u in level.units}:
+        raise HTTPException(status_code=404, detail="这篇读物不在孩子当前级别")
+    reader = cur.reader(unit_id)
+    if not reader:
+        raise HTTPException(status_code=404, detail="这个单元还没有读物")
+    with tx() as conn:
+        prev = q1(
+            conn,
+            "SELECT correct FROM reader_events WHERE child_id=? AND unit_id=? ORDER BY day DESC LIMIT 1",
+            (child_id, unit_id),
+        )
+    return {
+        "unit_id": unit_id,
+        "unit_title": cur.units[unit_id].title,
+        "done": bool(prev),
+        "correct": bool(prev["correct"]) if prev else None,
+        **reader.public(),
+    }
+
+
+def reader_answer(child_id: str, unit_id: str, response: str) -> dict:
+    child = get_child(child_id)
+    level = _child_level(child)
+    if unit_id not in {u.id for u in level.units}:
+        raise HTTPException(status_code=404, detail="这篇读物不在孩子当前级别")
+    reader = cur.reader(unit_id)
+    if not reader or not reader.question:
+        raise HTTPException(status_code=404, detail="这个单元还没有读物")
+
+    day = today().isoformat()
+    with tx() as conn:
+        prev = q1(
+            conn,
+            "SELECT correct FROM reader_events WHERE child_id=? AND unit_id=? AND day=?",
+            (child_id, unit_id, day),
+        )
+        if prev:
+            return {
+                "correct": bool(prev["correct"]),
+                "answer": reader.answer,
+                "explain_zh": reader.question.explain_zh,
+                "xp": 0,
+                "already_done": True,
+            }
+
+        correct = reader.check(response or "")
+        gain = READER_XP_CORRECT if correct else READER_XP_ATTEMPT
+        conn.execute(
+            "INSERT INTO reader_events(child_id,unit_id,day,correct,created_at) VALUES (?,?,?,?,?)",
+            (child_id, unit_id, day, int(correct), now()),
+        )
+        conn.execute(
+            "UPDATE child_state SET xp=xp+?, coins=coins+?, garden_points=garden_points+?,"
+            " last_active_date=?, updated_at=? WHERE child_id=?",
+            (gain, g.coins_for(gain), g.garden_points_for(gain), day, now(), child_id),
+        )
+        state = _state_row(conn, child_id)
+        new_badges = _award_badges(conn, child_id)
+
+    return {
+        "correct": correct,
+        "answer": reader.answer,
+        "explain_zh": reader.question.explain_zh,
+        "xp": gain,
+        "already_done": False,
+        "level": g.level_for_xp(state["xp"]),
+        "new_badges": new_badges,
+    }
+
+
+# ------------------------------------------------------------------ 口语样本与趋势
+def record_speech(child_id: str, target: str, result: dict) -> None:
+    """把音素级评测结果落库，供家长报告看趋势（不保存音频，只保存分数）。"""
+    score = int(result.get("score") or 0)
+    phonemes = [p for p in (result.get("phonemes") or []) if isinstance(p, dict)][:40]
+    with tx() as conn:
+        conn.execute(
+            "INSERT INTO speech_samples(child_id,item_id,score,phonemes_json,created_at) VALUES (?,?,?,?,?)",
+            (child_id, (target or "")[:64], score, json.dumps(phonemes, ensure_ascii=False), now()),
+        )
+
+
+def _speaking_trend(conn: sqlite3.Connection, child_id: str, days: int = 14) -> dict:
+    start = (today() - timedelta(days=days - 1)).isoformat()
+    rows = q(
+        conn,
+        "SELECT score, phonemes_json, substr(created_at,1,10) AS day FROM speech_samples"
+        " WHERE child_id=? AND substr(created_at,1,10) >= ? ORDER BY id",
+        (child_id, start),
+    )
+    if not rows:
+        return {"samples": 0, "avg_score": None, "trend": [], "weak_phonemes": [], "hint": None}
+
+    by_day: dict[str, list[int]] = {}
+    weak: dict[str, list[int]] = {}
+    for row in rows:
+        by_day.setdefault(row["day"], []).append(int(row["score"]))
+        try:
+            for p in json.loads(row["phonemes_json"] or "[]"):
+                ph = str(p.get("phoneme", ""))[:8]
+                sc = int(p.get("score") or 0)
+                if ph and sc < 75:
+                    weak.setdefault(ph, []).append(sc)
+        except (ValueError, TypeError):
+            continue
+
+    trend = [
+        {"day": d, "avg": round(sum(v) / len(v))}
+        for d, v in sorted(by_day.items())
+    ]
+    weak_top = sorted(
+        ({"phoneme": ph, "samples": len(v), "avg": round(sum(v) / len(v))} for ph, v in weak.items()),
+        key=lambda x: (-x["samples"], x["avg"]),
+    )[:3]
+    avg = round(sum(int(r["score"]) for r in rows) / len(rows))
+    hint = (
+        f"最近 {len(rows)} 次开口平均 {avg} 分，最需要练的是 {weak_top[0]['phoneme']} 音。"
+        if weak_top else f"最近 {len(rows)} 次开口平均 {avg} 分，发音稳定。"
+    )
+    return {
+        "samples": len(rows),
+        "avg_score": avg,
+        "trend": trend,
+        "weak_phonemes": weak_top,
+        "hint": hint,
+    }
+
+
+# ------------------------------------------------------------------ 合规：导出 / 删除
+def export_child(child_id: str) -> dict:
+    """家长可以随时导出孩子的全部数据（可携带权 / 透明性）。"""
+    child = get_child(child_id)
+    with tx() as conn:
+        events = q(conn, "SELECT * FROM practice_events WHERE child_id=? ORDER BY id", (child_id,))
+        sessions = q(conn, "SELECT * FROM sessions WHERE child_id=? ORDER BY started_at", (child_id,))
+        items = q(conn, "SELECT * FROM item_state WHERE child_id=?", (child_id,))
+        badges = q(conn, "SELECT * FROM badges WHERE child_id=?", (child_id,))
+        readers = q(conn, "SELECT unit_id, day, correct FROM reader_events WHERE child_id=?", (child_id,))
+        speech = q(conn, "SELECT item_id, score, phonemes_json, created_at FROM speech_samples WHERE child_id=?", (child_id,))
+        chats = q(conn, "SELECT role, content, created_at FROM chat_messages WHERE child_id=? ORDER BY id", (child_id,))
+        state = q1(conn, "SELECT * FROM child_state WHERE child_id=?", (child_id,))
+        intention = q1(conn, "SELECT cue, time_of_day, days_json FROM intentions WHERE child_id=?", (child_id,))
+    return {
+        "exported_at": now(),
+        "child": {k: child.get(k) for k in ("id", "name", "age", "level_id", "daily_goal", "avatar", "consent_at", "created_at")},
+        "state": state,
+        "sessions": sessions,
+        "practice_events": events,
+        "item_state": items,
+        "badges": badges,
+        "reader_events": readers,
+        "speech_samples": speech,
+        "chat_messages": chats,
+        "intention": intention,
+        "note": "导出的内容只包含学习数据；不包含音频与设备信息。",
+    }
+
+
+def delete_child(child_id: str) -> dict:
+    """彻底删除：所有关联表一起清掉，返回删除了多少行，便于家长确认。"""
+    child = get_child(child_id)
+    tables = (
+        "practice_events", "sessions", "item_state", "badges",
+        "reader_events", "speech_samples", "chat_messages", "intentions",
+        "child_state", "children",
+    )
+    deleted = {}
+    with tx() as conn:
+        for table in tables:
+            cur_ = conn.execute(f"DELETE FROM {table} WHERE {'id' if table == 'children' else 'child_id'}=?", (child_id,))
+            deleted[table] = cur_.rowcount
+    return {"deleted": True, "child": child["name"], "rows": deleted}

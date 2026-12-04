@@ -1,6 +1,6 @@
 /* 星芽英语 Service Worker：缓存应用外壳，让「已打开的页面」在断网时还能用。
    原则：绝不缓存带鉴权的 API 响应，避免把别的孩子的数据留在设备上。 */
-const CACHE = "starsproud-shell-v4";
+const CACHE = "starsprout-shell-v5";
 const SHELL = ["/", "/manifest.webmanifest", "/assets/icon.svg"];
 
 self.addEventListener("install", (event) => {

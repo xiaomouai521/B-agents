@@ -187,8 +187,12 @@ function renderOnboard(mode = "new") {
                   .join("")}</div>
               </div>
               <div class="field"><label>家长 PIN（4 位，用于家长区与找回）</label><input class="input" id="pin" inputmode="numeric" maxlength="6" placeholder="例如 1234" /></div>
+              <label class="consent" for="consent">
+                <input type="checkbox" id="consent" />
+                <span>我是孩子的监护人，已阅读并同意 <a href="#/privacy" class="link">《隐私说明》</a>：只保存小名、年龄与学习记录。</span>
+              </label>
               <button class="btn block" id="createBtn">开始第一节课</button>
-              <p class="tiny muted" style="margin:12px 0 0">我们只保存小名和年龄，不收集真实姓名、学校或照片。</p>
+              <p class="tiny muted" style="margin:12px 0 0">不收集真实姓名、学校、照片；家长可随时导出或删除全部数据。</p>
             </div>
             <div class="divider">已有家庭</div>
             <button class="btn ghost block" id="toLogin">用家庭码登录</button>`
@@ -216,13 +220,14 @@ function renderOnboard(mode = "new") {
       const pin = $("#pin").value.trim();
       if (!name) return toast("先给孩子起个小名吧");
       if (pin.length < 4) return toast("PIN 至少 4 位");
+      if (!$("#consent").checked) return toast("请先勾选监护人同意");
       try {
         const fam = await api("/auth/family", { method: "POST", body: { pin } });
         store.familyCode = fam.family_code;
         store.parentToken = fam.token;
         const created = await api("/children", {
           method: "POST",
-          body: { name, age, daily_goal: age <= 5 ? 8 : age <= 8 ? 12 : 18 },
+          body: { name, age, daily_goal: age <= 5 ? 8 : age <= 8 ? 12 : 18, consent: true },
           token: fam.token,
         });
         const picked = await api(`/children/${created.child.id}/select`, { method: "POST", token: fam.token });
@@ -280,6 +285,8 @@ async function renderToday() {
     return;
   }
   const card = await api("/tutor/daily-card").catch(() => null);
+  const readers = await api("/reader").catch(() => null);
+  const nextReader = readers?.readers?.find((r) => !r.done) || readers?.readers?.[0] || null;
   const h = new Date().getHours();
   const greet = h < 11 ? "早上好" : h < 18 ? "下午好" : "晚上好";
   const p = me.progress;
@@ -335,6 +342,19 @@ async function renderToday() {
           .join("")}
       </div>
 
+      ${nextReader ? `<div class="card">
+        <h3 class="card-title">读一读 <small>${readers.done}/${readers.readers.length} 篇</small></h3>
+        <div class="row" style="align-items:center;gap:12px">
+          <div class="quest-emoji" style="background:var(--cream-2)">📖</div>
+          <div style="flex:1">
+            <b style="font-size:15px">${esc(nextReader.title)}</b>
+            <div class="tiny muted">${esc(nextReader.title_zh)} · ${nextReader.word_count} 词 · 约 ${nextReader.minutes} 分钟</div>
+          </div>
+          <button class="btn soft small" id="openReader">${nextReader.done ? "重读" : "开始"}</button>
+        </div>
+        <p class="tiny muted" style="margin:10px 0 0">读完要回答一个问题——理解比读完更重要。</p>
+      </div>` : ""}
+
       ${card ? `<div class="card">
         <h3 class="card-title">给家长的一句话 <small>10 秒就能用</small></h3>
         <div class="row" style="align-items:flex-start">
@@ -361,6 +381,7 @@ async function renderToday() {
 
   $("#startLesson").onclick = () => startLesson("lesson");
   if ($("#startReview")) $("#startReview").onclick = () => startLesson("review");
+  if ($("#openReader")) $("#openReader").onclick = () => (location.hash = "#/reader");
   if ($("#playCard")) $("#playCard").onclick = () => speak(card.text, me.child.level.accent);
   bindTabs();
 }
@@ -902,6 +923,173 @@ async function checkPronounceStatus() {
   }
 }
 
+/* ------------------------------------------------------------------ 解码读物 */
+async function renderReaderList() {
+  app.innerHTML = `<div class="page"><div class="card"><p class="muted">正在打开读物…</p></div></div>`;
+  let data;
+  try {
+    data = await api("/reader");
+  } catch (err) {
+    toast(err.message);
+    location.hash = "#/today";
+    return;
+  }
+  if (!data.readers.length) {
+    app.innerHTML = `<div class="page"><div class="card"><p>这个级别还没有读物，先去上课吧。</p>
+      <button class="btn block" id="backToday">回今日</button></div></div>${tabbar("today")}`;
+    $("#backToday").onclick = () => (location.hash = "#/today");
+    return bindTabs();
+  }
+
+  app.innerHTML = `
+    <div class="page">
+      <div class="topbar">
+        <div class="hello">读一读<b>已读 ${data.done}/${data.readers.length} 篇 · CEFR ${esc(data.cefr)}</b></div>
+        <div class="avatar">📖</div>
+      </div>
+      <div class="readers">
+        ${data.readers
+          .map(
+            (r) => `<button class="reader-row" data-unit="${esc(r.unit_id)}">
+              <span class="reader-emoji">${r.done ? (r.correct ? "✅" : "🔁") : "📖"}</span>
+              <span class="reader-meta"><b>${esc(r.title)}</b><small>${esc(r.title_zh)} · ${r.word_count} 词 · 约 ${r.minutes} 分钟</small></span>
+              <span class="pill ${r.done && r.correct ? "leaf" : ""}">${r.done ? (r.correct ? "读懂了" : "再读一遍") : "开始"}</span>
+            </button>`
+          )
+          .join("")}
+      </div>
+      ${tabbar("today")}
+    </div>`;
+  app.querySelectorAll(".reader-row").forEach((btn) => {
+    btn.onclick = () => (location.hash = `#/reader/${btn.dataset.unit}`);
+  });
+  bindTabs();
+}
+
+async function renderReader(unitId) {
+  app.innerHTML = `<div class="page"><div class="card"><p class="muted">正在翻开这一页…</p></div></div>`;
+  let r;
+  try {
+    r = await api(`/reader/${encodeURIComponent(unitId)}`);
+  } catch (err) {
+    toast(err.message);
+    location.hash = "#/reader";
+    return;
+  }
+  const accent = store.me?.child.level.accent || "en-US";
+
+  app.innerHTML = `
+    <div class="page">
+      <div class="topbar">
+        <button class="icon-btn" id="backReader" aria-label="返回读物列表">←</button>
+        <div class="hello">${esc(r.title)}<b>${esc(r.title_zh)} · ${r.word_count} 词</b></div>
+        <button class="icon-btn" id="playAll" aria-label="朗读全文">🔊</button>
+      </div>
+
+      <article class="card passage">${esc(r.text)}</article>
+
+      <div class="card">
+        <h3 class="card-title">生词 <small>点一下听读音</small></h3>
+        <div class="gloss">
+          ${r.glossary
+            .map((g) => `<button class="gloss-chip" data-word="${esc(g.word)}"><b>${esc(g.word)}</b><span>${esc(g.zh)}</span></button>`)
+            .join("")}
+        </div>
+      </div>
+
+      ${
+        r.question
+          ? `<div class="card">
+              <h3 class="card-title">理解题</h3>
+              <p class="q-readable">${esc(r.question.prompt)}</p>
+              <p class="tiny muted" style="margin:-4px 0 10px">${esc(r.question.prompt_zh || "")}</p>
+              <div class="options" id="readerOptions">
+                ${r.question.options
+                  .map((o, i) => `<button class="option" data-opt="${esc(o)}"><span class="key">${i + 1}</span>${esc(o)}</button>`)
+                  .join("")}
+              </div>
+              <div id="readerFeedback"></div>
+            </div>`
+          : ""
+      }
+      ${tabbar("today")}
+    </div>`;
+
+  $("#backReader").onclick = () => (location.hash = "#/reader");
+  $("#playAll").onclick = () => speak(r.text, accent);
+  app.querySelectorAll(".gloss-chip").forEach((btn) => {
+    btn.onclick = () => speak(btn.dataset.word, accent);
+  });
+
+  const options = $("#readerOptions");
+  if (options) {
+    options.addEventListener("click", async (e) => {
+      const btn = e.target.closest(".option");
+      if (!btn || btn.disabled) return;
+      options.querySelectorAll(".option").forEach((b) => (b.disabled = true));
+      try {
+        const fb = await api(`/reader/${encodeURIComponent(unitId)}/answer`, {
+          method: "POST",
+          body: { response: btn.dataset.opt },
+        });
+        options.querySelectorAll(".option").forEach((b) => {
+          if (b.dataset.opt === fb.answer) b.classList.add("ok");
+          if (b.dataset.opt === btn.dataset.opt && !fb.correct) b.classList.add("bad");
+        });
+        if (fb.correct) celebrate();
+        $("#readerFeedback").innerHTML = `
+          <div class="feedback ${fb.correct ? "good" : "try"}" style="margin-top:12px">
+            <h4>${fb.correct ? "读懂了！" : "再读一遍这段"} ${fb.xp ? `<span style="font-size:13px;color:var(--muted)">+${fb.xp} XP</span>` : ""}</h4>
+            <p>${esc(fb.explain_zh || "")}</p>
+            ${fb.already_done ? '<p class="tiny muted">今天已经完成过这篇，不重复计分。</p>' : ""}
+          </div>
+          <div class="row" style="margin-top:10px;gap:10px">
+            <button class="btn ghost small" id="reread">🔊 再听一遍</button>
+            <button class="btn small" style="flex:1" id="backList">回读物列表</button>
+          </div>`;
+        $("#reread").onclick = () => speak(r.text, accent);
+        $("#backList").onclick = () => (location.hash = "#/reader");
+      } catch (err) {
+        toast(err.message);
+        options.querySelectorAll(".option").forEach((b) => (b.disabled = false));
+      }
+    });
+  }
+  bindTabs();
+}
+
+/* ------------------------------------------------------------------ 隐私说明 */
+async function renderPrivacy() {
+  app.innerHTML = `<div class="page"><div class="card"><p class="muted">正在加载隐私说明…</p></div></div>`;
+  const p = await api("/privacy").catch(() => null);
+  if (!p) {
+    app.innerHTML = `<div class="page"><div class="card"><p>隐私说明暂时加载失败。</p>
+      <button class="btn block" id="back">返回</button></div></div>`;
+    return ($("#back").onclick = () => (location.hash = store.token ? "#/today" : "#/today"));
+  }
+  app.innerHTML = `
+    <div class="page">
+      <div class="topbar"><div class="hello">隐私说明<b>版本 ${esc(p.version)} · 给孩子和家长看的大白话</b></div><div class="avatar">🔒</div></div>
+      <div class="card"><p class="q-readable" style="font-size:15px">${esc(p.summary)}</p></div>
+      <div class="card">
+        <h3 class="card-title">我们会保存</h3>
+        <ul class="plain">${p.collect.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+      </div>
+      <div class="card">
+        <h3 class="card-title">我们绝不收集</h3>
+        <ul class="plain">${p.never_collect.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+      </div>
+      <div class="card">
+        <h3 class="card-title">你能做什么</h3>
+        <ul class="plain">${p.guardian_rights.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+        <p class="tiny muted" style="margin:10px 0 0">${esc(p.retention)}</p>
+        <p class="tiny muted" style="margin:6px 0 0">${esc(p.children_rights)}</p>
+      </div>
+      <button class="btn block" id="back">返回</button>
+    </div>`;
+  $("#back").onclick = () => (location.hash = store.token ? "#/today" : "#/today");
+}
+
 /* ------------------------------------------------------------------ 花园 */
 async function renderGarden() {
   if (!store.token) return renderOnboard();
@@ -1209,6 +1397,31 @@ async function renderParent() {
         <p style="font-size:13px;line-height:1.7;margin:12px 0 0"><b>本周在家可以这样玩：</b>${esc(report.home_activity)}</p>
       </div>` : ""}
 
+      ${report?.speaking ? `<div class="card">
+        <h3 class="card-title">口语趋势 <small>最近 14 天</small></h3>
+        ${report.speaking.samples
+          ? `<div class="grid-3">
+              <div class="metric"><b>${report.speaking.samples}</b><small>次开口</small></div>
+              <div class="metric"><b>${report.speaking.avg_score}</b><small>平均分</small></div>
+              <div class="metric"><b>${report.speaking.weak_phonemes[0] ? esc(report.speaking.weak_phonemes[0].phoneme) : "—"}</b><small>最弱音</small></div>
+            </div>
+            <div class="spark">
+              ${report.speaking.trend.map((t) => `<i style="height:${Math.max(8, Math.min(100, t.avg))}%" title="${esc(t.day)} · ${t.avg}"></i>`).join("")}
+            </div>
+            <p class="tiny muted" style="margin:8px 0 0">${esc(report.speaking.hint || "")}</p>`
+          : `<p class="tiny muted" style="margin:0">还没有音素级评测数据。孩子每次开口跟读都会记一分，不保存录音。</p>`}
+      </div>` : ""}
+
+      <div class="card">
+        <h3 class="card-title">数据与隐私 <small>随时可导出/删除</small></h3>
+        <p class="tiny muted" style="margin:0 0 10px">只保存小名、年龄与学习记录；发音只存分数，不存录音。</p>
+        <div class="row" style="gap:10px">
+          <button class="btn ghost small" style="flex:1" id="exportData">导出数据</button>
+          <button class="btn ghost small" style="flex:1;color:#b1482c" id="deleteChild">删除档案</button>
+        </div>
+        <p class="tiny muted" style="margin:10px 0 0"><a href="#/privacy" class="link">查看完整隐私说明</a></p>
+      </div>
+
       <div class="card">
         <h3 class="card-title">设置</h3>
         <div class="field"><label>每日目标（分钟）</label>
@@ -1244,6 +1457,47 @@ async function renderParent() {
     };
   });
   $("#backChild").onclick = () => (location.hash = "#/today");
+  $("#exportData").onclick = async () => {
+    try {
+      const data = await api(`/parent/export/${kid.child.id}`, { token: store.parentToken });
+      try {
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `starsproud-${kid.child.name}-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+        toast("已导出学习数据");
+      } catch (_) {
+        // 某些内嵌浏览器禁用 Blob 下载：退化成可复制的文本框
+        const layer = $("#sheet");
+        showSheet(layer);
+        layer.innerHTML = `<div class="sheet-mask"></div><div class="sheet">
+          <h3>导出数据</h3><p class="tiny muted">这个浏览器不允许直接下载，可以长按复制下面的 JSON。</p>
+          <textarea class="input" style="height:220px;font-size:11px" readonly>${esc(JSON.stringify(data))}</textarea>
+          <button class="btn block" style="margin-top:10px" id="closeExport">完成</button></div>`;
+        layer.querySelector(".sheet-mask").onclick = () => hideSheet(layer);
+        $("#closeExport").onclick = () => hideSheet(layer);
+      }
+    } catch (err) {
+      toast(err.message);
+    }
+  };
+  $("#deleteChild").onclick = async () => {
+    if (!confirm(`删除「${kid.child.name}」的全部学习数据？导出后再删更稳妥，删除后无法恢复。`)) return;
+    if (!confirm("这是最后确认：档案、作答记录、发音分数都会被清除。")) return;
+    try {
+      await api(`/parent/children/${kid.child.id}`, { method: "DELETE", token: store.parentToken });
+      store.child = null;
+      store.token = null;
+      store.role = "parent";
+      saveStore();
+      toast("档案已删除");
+      renderParent();
+    } catch (err) {
+      toast(err.message);
+    }
+  };
   $("#resetAll").onclick = () => {
     if (!confirm("清除本机的登录状态？后端的家庭数据不会被删除。")) return;
     localStorage.removeItem(LS_KEY);
@@ -1271,12 +1525,16 @@ function shuffle(arr) {
 
 async function router() {
   const route = (location.hash || "#/today").replace("#/", "").split("?")[0];
-  if (!store.token && !["today", "parent"].includes(route)) {
+  if (!store.token && !["today", "parent", "privacy"].includes(route)) {
     return renderOnboard();
   }
   // 从家长区返回孩子端时恢复孩子身份（两个令牌并存，按路由切换）
-  if (["today", "garden", "chat", "lesson"].includes(route) && store.token) {
+  if (["today", "garden", "chat", "lesson", "reader"].includes(route) && store.token) {
     store.role = "child";
+  }
+  if (route.startsWith("reader/")) {
+    if (store.token) store.role = "child";
+    return renderReader(route.slice("reader/".length));
   }
   switch (route) {
     case "lesson":
@@ -1291,6 +1549,10 @@ async function router() {
       return renderChat();
     case "parent":
       return renderParent();
+    case "reader":
+      return renderReaderList();
+    case "privacy":
+      return renderPrivacy();
     default:
       return renderToday();
   }
@@ -1362,6 +1624,10 @@ window.addEventListener("error", (e) => showFatal(e.message || "脚本错误"));
 window.addEventListener("unhandledrejection", (e) => showFatal(String((e.reason && e.reason.message) || e.reason || "请求失败")));
 
 loadStore();
+// /admin 这类深链接来自「家长控制台」的直觉输入：直接进家长区
+if (/^\/admin\/?$/i.test(location.pathname) && !location.hash) {
+  location.replace(`${location.pathname}#/parent`);
+}
 guardOverlay();
 updateOnline();
 checkPronounceStatus();

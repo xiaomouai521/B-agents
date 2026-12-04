@@ -54,6 +54,61 @@ class Item:
 
 
 @dataclass
+class ReaderQuestion:
+    prompt: str
+    prompt_zh: str
+    options: list[str]
+    answer_index: int
+    explain_zh: str = ""
+
+
+@dataclass
+class Reader:
+    """解码读物：每个单元一篇，词汇量受控，读完必须回答一道理解题。
+
+    设计依据：阅读不是「认字游戏」，而是「用已知解码未知」。所以短文只用本单元
+    及之前的词，题目考的是理解（inference / detail），不是拼写。
+    """
+
+    title: str
+    title_zh: str
+    text: str
+    glossary: list[dict] = field(default_factory=list)
+    minutes: int = 2
+    question: ReaderQuestion | None = None
+
+    @property
+    def word_count(self) -> int:
+        return len(self.text.split())
+
+    def public(self) -> dict:
+        """不含答案与解析：判分只在服务端做。"""
+        return {
+            "title": self.title,
+            "title_zh": self.title_zh,
+            "text": self.text,
+            "glossary": self.glossary,
+            "minutes": self.minutes,
+            "word_count": self.word_count,
+            "question": {
+                "prompt": self.question.prompt,
+                "prompt_zh": self.question.prompt_zh,
+                "options": self.question.options,
+            } if self.question else None,
+        }
+
+    def check(self, response: str) -> bool:
+        if not self.question:
+            return False
+        target = self.question.options[self.question.answer_index]
+        return response.strip().lower() == target.strip().lower()
+
+    @property
+    def answer(self) -> str:
+        return self.question.options[self.question.answer_index] if self.question else ""
+
+
+@dataclass
 class Unit:
     id: str
     title: str
@@ -62,6 +117,7 @@ class Unit:
     can_do: str
     can_do_zh: str
     items: list[Item]
+    reader: Reader | None = None
 
 
 @dataclass
@@ -92,7 +148,24 @@ class Curriculum:
                     item = Item(unit_id=un["id"], level_id=lv["id"], **it)
                     items.append(item)
                     self.items[item.id] = item
-                unit = Unit(items=items, **{k: un[k] for k in ("id", "title", "title_zh", "theme", "can_do", "can_do_zh")})
+                raw_reader = un.get("reader")
+                reader = (
+                    Reader(
+                        title=raw_reader["title"],
+                        title_zh=raw_reader.get("title_zh", ""),
+                        text=raw_reader["text"],
+                        glossary=raw_reader.get("glossary", []),
+                        minutes=int(raw_reader.get("minutes", 2)),
+                        question=ReaderQuestion(**raw_reader["question"]) if raw_reader.get("question") else None,
+                    )
+                    if raw_reader
+                    else None
+                )
+                unit = Unit(
+                    items=items,
+                    reader=reader,
+                    **{k: un[k] for k in ("id", "title", "title_zh", "theme", "can_do", "can_do_zh")},
+                )
                 units.append(unit)
                 self.units[unit.id] = unit
             self.levels.append(Level(units=units, **{k: lv[k] for k in ("id", "name", "cefr", "age_min", "age_max", "accent")}))
@@ -111,6 +184,13 @@ class Curriculum:
 
     def item(self, item_id: str) -> Item | None:
         return self.items.get(item_id)
+
+    def reader(self, unit_id: str) -> Reader | None:
+        unit = self.units.get(unit_id)
+        return unit.reader if unit else None
+
+    def readers(self, level_id: str) -> list[tuple["Unit", Reader]]:
+        return [(u, u.reader) for u in self.level(level_id).units if u.reader]
 
     def unit_of(self, item: Item) -> Unit:
         return self.units[item.unit_id]

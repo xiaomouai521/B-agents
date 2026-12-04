@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS children (
   level_id     TEXT NOT NULL,
   daily_goal   INTEGER NOT NULL DEFAULT 10,   -- 每日最低分钟数（"地板值"）
   avatar       TEXT NOT NULL DEFAULT 'sprout',
+  consent_at   TEXT,                          -- 监护人同意的记录时间（儿童隐私合规）
   created_at   TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_children_family ON children(family_id);
@@ -111,6 +112,26 @@ CREATE TABLE IF NOT EXISTS intentions (
   created_at  TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS reader_events (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  child_id   TEXT NOT NULL,
+  unit_id    TEXT NOT NULL,
+  day        TEXT NOT NULL,
+  correct    INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_reader_day ON reader_events(child_id, unit_id, day);
+
+CREATE TABLE IF NOT EXISTS speech_samples (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  child_id      TEXT NOT NULL,
+  item_id       TEXT,
+  score         INTEGER NOT NULL,
+  phonemes_json TEXT NOT NULL DEFAULT '[]',
+  created_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_speech_child ON speech_samples(child_id, created_at);
+
 CREATE TABLE IF NOT EXISTS chat_messages (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   child_id   TEXT NOT NULL,
@@ -170,6 +191,7 @@ def init_db() -> None:
     with tx() as conn:
         conn.executescript(SCHEMA)
         # 兼容旧库：离线重放与复习步骤需要的列
+        _ensure_columns(conn, "children", {"consent_at": "TEXT"})
         _ensure_columns(conn, "practice_events", {
             "is_review": "INTEGER NOT NULL DEFAULT 0",
             "step_id": "TEXT",

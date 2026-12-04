@@ -125,6 +125,39 @@ export type AnswerFeedback = {
   new_badges?: { emoji: string; name_zh: string; desc: string }[];
 };
 
+export type ReaderSummary = {
+  unit_id: string;
+  title: string;
+  title_zh: string;
+  word_count: number;
+  minutes: number;
+  done: boolean;
+  correct: boolean | null;
+};
+
+export type Reader = {
+  unit_id: string;
+  unit_title: string;
+  title: string;
+  title_zh: string;
+  text: string;
+  word_count: number;
+  minutes: number;
+  glossary: { word: string; zh: string }[];
+  question: { prompt: string; prompt_zh: string; options: string[] } | null;
+  done: boolean;
+};
+
+export type PrivacyPolicy = {
+  version: string;
+  summary: string;
+  collect: string[];
+  never_collect: string[];
+  retention: string;
+  guardian_rights: string[];
+  children_rights: string;
+};
+
 export type Session = { token: string; role: "child" | "parent"; child?: Child; parentToken?: string; familyCode?: string };
 
 let session: Session | null = null;
@@ -162,7 +195,7 @@ export const api = {
   createFamily: (pin: string) => request<{ family_id: string; family_code: string; token: string }>("/auth/family", { method: "POST", body: { pin } }),
   login: (code: string, pin: string) =>
     request<{ token: string; code: string; children: Child[] }>("/auth/login", { method: "POST", body: { code, pin } }),
-  createChild: (parentToken: string, body: { name: string; age: number; daily_goal: number }) =>
+  createChild: (parentToken: string, body: { name: string; age: number; daily_goal: number; consent: boolean }) =>
     fetch(`${BASE}/children`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${parentToken}` },
@@ -198,6 +231,16 @@ export const api = {
   story: (theme: string) => request<{ text: string; followups: string[] }>("/tutor/story", { method: "POST", body: { theme } }),
   dailyCard: () => request<{ text: string; zh: string; emoji: string; parent_prompt: string }>("/tutor/daily-card"),
   intention: (cue: string, time: string) => request("/habits/intention", { method: "POST", body: { cue, time_of_day: time, days: [0, 1, 2, 3, 4, 5, 6] } }),
+  readers: () => request<{ level: string; cefr: string; readers: ReaderSummary[]; done: number }>("/reader"),
+  reader: (unitId: string) => request<Reader>(`/reader/${unitId}`),
+  readerAnswer: (unitId: string, response: string) =>
+    request<{ correct: boolean; answer: string; explain_zh: string; xp: number; already_done: boolean }>(
+      `/reader/${unitId}/answer`,
+      { method: "POST", body: { response } }
+    ),
+  privacy: () => request<PrivacyPolicy>("/privacy"),
+  exportChild: (childId: string) => request<any>(`/parent/export/${childId}`, { as: "parent" }),
+  deleteChild: (childId: string) => request<any>(`/parent/children/${childId}`, { method: "DELETE", as: "parent" }),
   parentOverview: () => request<any>("/parent/overview", { as: "parent" }),
   parentReport: (childId: string) => request<any>(`/parent/report/${childId}`, { as: "parent" }),
   setGoal: (childId: string, minutes: number) =>

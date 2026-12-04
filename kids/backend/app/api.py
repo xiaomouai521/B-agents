@@ -63,6 +63,7 @@ class ChildIn(BaseModel):
     age: int = Field(ge=3, le=12)
     daily_goal: int = Field(default=10, ge=5, le=30)
     avatar: str = "sprout"
+    consent: bool = False        # 监护人同意；false 时拒绝建档（儿童隐私合规）
 
 
 class AnswerIn(BaseModel):
@@ -159,7 +160,9 @@ def children(p: dict = Depends(_parent)) -> dict:
 @router.post("/children")
 def add_child(body: ChildIn, p: dict = Depends(_parent)) -> dict:
     _limit(f"child:new:{p['family_id']}", 10, 3600)
-    child = svc.create_child(p["family_id"], body.name, body.age, body.daily_goal, body.avatar)
+    child = svc.create_child(
+        p["family_id"], body.name, body.age, body.daily_goal, body.avatar, body.consent
+    )
     return {"child": child}
 
 
@@ -275,7 +278,61 @@ async def tutor_pronounce_audio(body: PronounceAudioIn, child_id: str = Depends(
     result = await pronunciation.score_audio(body.target, audio, body.mime, body.transcript)
     if result.get("provider") != "azure":
         raise HTTPException(status_code=502, detail="评测服务暂时不可用，请用文本评测")
+    svc.record_speech(child_id, body.target, result)
     return result
+
+
+# ------------------------------------------------------------------ 解码读物
+@router.get("/reader")
+def reader_list(child_id: str = Depends(_child)) -> dict:
+    return svc.reader_list(child_id)
+
+
+@router.get("/reader/{unit_id}")
+def reader_detail(unit_id: str, child_id: str = Depends(_child)) -> dict:
+    _limit(f"reader:{child_id}", 120, 3600)
+    return svc.reader_get(child_id, unit_id)
+
+
+class ReaderAnswerIn(BaseModel):
+    response: str = ""
+
+
+@router.post("/reader/{unit_id}/answer")
+def reader_answer(unit_id: str, body: ReaderAnswerIn, child_id: str = Depends(_child)) -> dict:
+    _limit(f"reader:{child_id}", 120, 3600)
+    return svc.reader_answer(child_id, unit_id, body.response)
+
+
+# ------------------------------------------------------------------ 合规
+@router.get("/privacy")
+def privacy() -> dict:
+    """隐私政策的结构化版本：H5 / 客户端 / 家长邮件都能复用同一份文案。"""
+    return {
+        "version": "2026-12-04",
+        "summary": "我们只为学习服务收集最少信息，不做广告投放，不出售数据。",
+        "collect": [
+            "孩子的小名与年龄（用于匹配内容难度）",
+            "作答记录与掌握度（用于安排复习）",
+            "发音评分分数（不保存录音）",
+        ],
+        "never_collect": ["真实姓名、学校、住址", "照片与通讯录", "设备广告标识"],
+        "retention": "家长可随时导出或彻底删除，删除后不可恢复。",
+        "guardian_rights": ["查看", "导出", "删除", "拒绝进一步处理"],
+        "children_rights": "不排名、不公开、不做行为广告；6 岁以下不使用红心/扣分机制。",
+    }
+
+
+@router.get("/parent/export/{child_id}")
+def parent_export(child_id: str, p: dict = Depends(_parent)) -> dict:
+    _own_child(p["family_id"], child_id)
+    return svc.export_child(child_id)
+
+
+@router.delete("/parent/children/{child_id}")
+def parent_delete(child_id: str, p: dict = Depends(_parent)) -> dict:
+    _own_child(p["family_id"], child_id)
+    return svc.delete_child(child_id)
 
 
 # ------------------------------------------------------------------ 习惯

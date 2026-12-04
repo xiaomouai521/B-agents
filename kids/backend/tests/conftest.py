@@ -32,7 +32,7 @@ def family(client):
 def child(client, family):
     r = client.post(
         "/api/v1/children",
-        json={"name": "Lily", "age": 6, "daily_goal": 10},
+        json={"name": "Lily", "age": 6, "daily_goal": 10, "consent": True},
         headers={"Authorization": f"Bearer {family['token']}"},
     )
     assert r.status_code == 200, r.text

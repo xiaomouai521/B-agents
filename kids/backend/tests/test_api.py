@@ -132,11 +132,14 @@ def test_intention_saved(client, child):
 
 
 def test_srs_interval_grows_on_success():
-    card = srs.Card()
-    card = srs.review(card, 2)
-    first = (srs.datetime.fromisoformat(card.due_at) - srs.datetime.now(srs.timezone.utc)).total_seconds()
-    card = srs.review(card, 3)
-    second = (srs.datetime.fromisoformat(card.due_at) - srs.datetime.now(srs.timezone.utc)).total_seconds()
+    # 固定时间基准 + 到期时复习：用真实时钟会因「提前复习不给增益」而偶发失败
+    base = srs.datetime(2026, 1, 1, tzinfo=srs.timezone.utc)
+    card = srs.review(srs.Card(), 2, now=base)
+    first = (srs.datetime.fromisoformat(card.due_at) - base).total_seconds()
+
+    at_due = srs.datetime.fromisoformat(card.due_at)
+    card = srs.review(card, 3, now=at_due)
+    second = (srs.datetime.fromisoformat(card.due_at) - at_due).total_seconds()
     assert second > first
 
 
@@ -585,7 +588,7 @@ def test_token_accepted_from_custom_header_and_query(client, child):
 
     r = client.post(
         "/api/v1/children",
-        json={"name": "Dad", "age": 7, "daily_goal": 12},
+        json={"name": "Dad", "age": 7, "daily_goal": 12, "consent": True},
         headers={"X-StarSprout-Token": child["family"]["token"]},
     )
     assert r.status_code == 200, r.text
@@ -597,3 +600,104 @@ def test_echo_endpoint_reports_headers(client):
     assert r.status_code == 200
     assert body["has_custom_token"] is True
     assert "x-starsprout-token" in body["headers"]
+
+
+# ---------------------------------------------------------------- 本轮：读物 / 合规 / 可观测性
+def test_creating_child_requires_guardian_consent(client, family):
+    r = client.post(
+        "/api/v1/children",
+        json={"name": "NoConsent", "age": 7, "daily_goal": 12},
+        headers={"Authorization": f"Bearer {family['token']}"},
+    )
+    assert r.status_code == 400
+    assert "监护人" in r.json()["detail"]
+
+
+def test_reader_list_matches_child_level(client, child):
+    h = auth(child["token"])
+    data = client.get("/api/v1/reader", headers=h).json()
+    assert data["level"] == "explorer"
+    assert data["readers"], "explorer 级别应该有读物"
+    assert all(r["word_count"] >= 40 for r in data["readers"])
+
+
+def test_reader_public_payload_never_leaks_answer(client, child):
+    h = auth(child["token"])
+    first = client.get("/api/v1/reader", headers=h).json()["readers"][0]
+    detail = client.get(f"/api/v1/reader/{first['unit_id']}", headers=h).json()
+    assert detail["text"] and detail["question"]["options"]
+    assert "answer_index" not in detail["question"]
+    assert "explain_zh" not in detail["question"]
+    assert "answer" not in detail
+
+
+def test_reader_answer_is_correct_and_idempotent_per_day(client, child):
+    from app.curriculum import get_curriculum
+
+    h = auth(child["token"])
+    first = client.get("/api/v1/reader", headers=h).json()["readers"][0]
+    reader = get_curriculum().reader(first["unit_id"])
+    correct_option = reader.question.options[reader.question.answer_index]
+
+    r1 = client.post(f"/api/v1/reader/{first['unit_id']}/answer", headers=h,
+                     json={"response": correct_option})
+    assert r1.status_code == 200, r1.text
+    body = r1.json()
+    assert body["correct"] is True and body["xp"] > 0 and body["already_done"] is False
+
+    r2 = client.post(f"/api/v1/reader/{first['unit_id']}/answer", headers=h,
+                     json={"response": correct_option})
+    assert r2.json()["already_done"] is True and r2.json()["xp"] == 0
+
+
+def test_reader_rejects_other_level_unit(client, child):
+    h = auth(child["token"])   # explorer 6 岁
+    r = client.get("/api/v1/reader/u15-digital", headers=h)
+    assert r.status_code == 404
+
+
+def test_privacy_policy_is_structured():
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    with TestClient(app) as c:
+        body = c.get("/api/v1/privacy").json()
+    assert body["guardian_rights"] and body["never_collect"]
+    assert "录音" in body["retention"] or "删除" in body["retention"]
+
+
+def test_parent_can_export_then_delete_child(client, child):
+    fam = child["family"]
+    h = {"Authorization": f"Bearer {fam['token']}"}
+    export = client.get(f"/api/v1/parent/export/{child['id']}", headers=h).json()
+    assert export["child"]["id"] == child["id"]
+    assert "practice_events" in export and "speech_samples" in export
+
+    deleted = client.delete(f"/api/v1/parent/children/{child['id']}", headers=h).json()
+    assert deleted["deleted"] is True
+    assert client.get("/api/v1/me", headers=auth(child["token"])).status_code in (401, 404, 403)
+
+
+def test_metrics_counts_api_requests(client):
+    client.get("/api/v1/health")
+    body = client.get("/api/v1/metrics").json()
+    assert body["requests"] > 0
+    assert "by_status" in body and "slowest" in body
+    assert body["errors_5xx"] >= 0
+
+
+def test_parent_report_includes_speaking_trend(client, child):
+    from app import services
+
+    services.record_speech(
+        child["id"],
+        "apple",
+        {"score": 62, "phonemes": [{"phoneme": "æ", "score": 45}, {"phoneme": "p", "score": 90}]},
+    )
+    h = {"Authorization": f"Bearer {child['family']['token']}"}
+    report = client.get(f"/api/v1/parent/report/{child['id']}", headers=h).json()
+    speaking = report["speaking"]
+    assert speaking["samples"] >= 1
+    assert speaking["avg_score"] == 62
+    assert speaking["weak_phonemes"][0]["phoneme"] == "æ"

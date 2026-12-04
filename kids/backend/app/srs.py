@@ -37,6 +37,9 @@ class Card:
     reps: int = 0
     lapses: int = 0
     due_at: str | None = None
+    # 上一次真正检索成功的时间：间隔增长必须按「距上次复习多久」算，
+    # 否则准时复习时 elapsed 永远是 0，间隔会永久卡在初始值。
+    last_review_at: str | None = None
 
     @property
     def is_new(self) -> bool:
@@ -81,13 +84,14 @@ def review(card: Card, grade: int, now: datetime | None = None) -> Card:
             lapses = card.lapses + 1
         else:
             elapsed = 0.0
-            if card.due_at:
+            stamp = card.last_review_at or card.due_at
+            if stamp:
                 try:
-                    due = datetime.fromisoformat(card.due_at)
+                    then = datetime.fromisoformat(stamp)
                     # 旧库/手工导入的时间可能没有时区，统一按 UTC 处理，避免 aware-naive 相减报错
-                    if due.tzinfo is None:
-                        due = due.replace(tzinfo=now.tzinfo or timezone.utc)
-                    elapsed = max(0.0, (now - due).total_seconds() / 86400)
+                    if then.tzinfo is None:
+                        then = then.replace(tzinfo=now.tzinfo or timezone.utc)
+                    elapsed = max(0.0, (now - then).total_seconds() / 86400)
                 except ValueError:
                     elapsed = 0.0
             r = retrievability(card.stability, elapsed)
@@ -114,6 +118,7 @@ def review(card: Card, grade: int, now: datetime | None = None) -> Card:
         reps=card.reps + 1,
         lapses=lapses,
         due_at=due.isoformat(),
+        last_review_at=now.isoformat(),
     )
 
 

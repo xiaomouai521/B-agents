@@ -125,6 +125,14 @@ kids/
 | POST | `/tutor/pronounce` | 孩子 | 文本级发音评分与提示（离线可用） |
 | GET | `/tutor/pronounce/status` | 公开 | 评测能力探测：`{provider, phoneme_level, accepted_mime, fallback}` |
 | POST | `/tutor/pronounce-audio` | 孩子 | 音素级评测（需 Azure 密钥；否则 503；返回音素、词级分数与 tips） |
+| GET | `/reader` | 孩子 | 当前级别的解码读物列表（含是否读过） |
+| GET | `/reader/{unit_id}` | 孩子 | 读物正文 + 生词 + 理解题（不下发答案） |
+| POST | `/reader/{unit_id}/answer` | 孩子 | 提交理解题答案；按天幂等，答对 +XP |
+| GET | `/privacy` | 公开 | 结构化隐私政策（H5 / 客户端 / 邮件共用） |
+| GET | `/parent/export/{child_id}` | 家长 | 导出孩子全部学习数据（JSON） |
+| DELETE | `/parent/children/{child_id}` | 家长 | 彻底删除孩子档案及全部关联记录 |
+| GET | `/metrics` | 公开 | 进程内指标：请求量、5xx、429、最慢路由 |
+| GET | `/health/echo` | 公开 | 排障：服务端实际收到的请求头名称与布尔位 |
 | POST | `/habits/intention` | 孩子 | 保存「如果…那么…」计划 |
 | GET | `/parent/overview` | 家长 | 所有孩子的今日/本周/薄弱项 |
 | GET | `/parent/report/{child_id}` | 家长 | 周报（亮点/观察/家庭活动） |
