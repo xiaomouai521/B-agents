@@ -40,6 +40,8 @@ export type Me = {
   quests: { daily: Quest[]; weekly: Quest[] };
   badges: { id: string; name_zh: string; emoji: string; desc: string; earned: boolean }[];
   review_due: number;
+  plan?: "free" | "plus" | "family";
+  quota?: Record<"chat" | "story", BillingQuota>;
 };
 
 export type Quest = { id: string; title: string; title_en: string; emoji: string; target: number; progress: number; done: boolean };
@@ -158,7 +160,40 @@ export type PrivacyPolicy = {
   children_rights: string;
 };
 
+export type BillingQuota = { kind: string; label: string; used: number; limit: number; left: number; period: "day" | "total" };
+
+export type BillingPlan = {
+  id: "free" | "plus" | "family";
+  name: string;
+  name_zh: string;
+  tagline: string;
+  price: { month: number; year: number };   // 分
+  quota: Record<string, number>;
+  features: string[];
+  recommended: boolean;
+};
+
+export type BillingState = {
+  plan: "free" | "plus" | "family";
+  plan_name: string;
+  expires_at: string | null;
+  days_left: number;
+  quotas: BillingQuota[];
+  receipts: { id: string; plan: string; plan_name: string; cycle: string; amount_cents: number; status: string; started_at: string; expires_at: string }[];
+};
+
 export type Session = { token: string; role: "child" | "parent"; child?: Child; parentToken?: string; familyCode?: string };
+
+/** 服务端错误：402 配额用尽时会带结构化 payload（升级提示），UI 据此渲染。 */
+export class ApiError extends Error {
+  status: number;
+  payload: any;
+  constructor(message: string, status: number, payload: any) {
+    super(message);
+    this.status = status;
+    this.payload = payload;
+  }
+}
 
 let session: Session | null = null;
 
@@ -175,6 +210,12 @@ export async function saveSession(next: Session | null) {
   else await AsyncStorage.removeItem(KEY);
 }
 
+function toApiError(data: any, status: number): ApiError {
+  const detail = data?.detail;
+  const message = typeof detail === "string" ? detail : detail?.message || "网络开小差了，再试一次";
+  return new ApiError(message, status, typeof detail === "object" ? detail : null);
+}
+
 async function request<T>(path: string, init: { method?: string; body?: unknown; as?: "child" | "parent" } = {}): Promise<T> {
   const s = await loadSession();
   const token = init.as === "parent" ? s?.parentToken : s?.token;
@@ -187,7 +228,7 @@ async function request<T>(path: string, init: { method?: string; body?: unknown;
     body: init.body ? JSON.stringify(init.body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error((data as { detail?: string }).detail || "网络开小差了，再试一次");
+  if (!res.ok) throw toApiError(data, res.status);
   return data as T;
 }
 
@@ -202,7 +243,7 @@ export const api = {
       body: JSON.stringify(body),
     }).then(async (r) => {
       const d = await r.json();
-      if (!r.ok) throw new Error(d.detail || "创建失败");
+      if (!r.ok) throw toApiError(d, r.status);
       return d as { child: Child };
     }),
   selectChild: (parentToken: string, childId: string) =>
@@ -211,7 +252,7 @@ export const api = {
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${parentToken}` },
     }).then(async (r) => {
       const d = await r.json();
-      if (!r.ok) throw new Error(d.detail || "进入失败");
+      if (!r.ok) throw toApiError(d, r.status);
       return d as { child: Child; token: string };
     }),
   me: () => request<Me>("/me"),
@@ -243,6 +284,17 @@ export const api = {
   deleteChild: (childId: string) => request<any>(`/parent/children/${childId}`, { method: "DELETE", as: "parent" }),
   parentOverview: () => request<any>("/parent/overview", { as: "parent" }),
   parentReport: (childId: string) => request<any>(`/parent/report/${childId}`, { as: "parent" }),
+  billingPlans: () =>
+    request<{ currency: string; plans: BillingPlan[]; cycles: { id: string; name: string; days: number }[]; sandbox: boolean; note: string }>(
+      "/billing/plans"
+    ),
+  billingMe: () => request<BillingState>("/billing/me", { as: "parent" }),
+  checkout: (plan: "plus" | "family", cycle: "month" | "year") =>
+    request<{ receipt_id: string; plan: string; plan_name: string; amount_cents: number; sandbox: boolean; expires_at: string; entitlement: BillingState }>(
+      "/billing/checkout",
+      { method: "POST", body: { plan, cycle }, as: "parent" }
+    ),
+  cancelPlan: () => request<BillingState>("/billing/cancel", { method: "POST", as: "parent" }),
   setGoal: (childId: string, minutes: number) =>
     request(`/parent/children/${childId}/goal`, { method: "POST", body: { minutes }, as: "parent" }),
 };

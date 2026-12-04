@@ -406,3 +406,17 @@ button[disabled] { cursor: default; }
   padding: 8px 10px; border-radius: 14px; background: var(--leaf-soft);
 }
 .spark i { flex: 1; min-height: 6px; border-radius: 6px 6px 2px 2px; background: var(--leaf); opacity: .75; }
+
+/* ---------------------------------------------------------------- 订阅 / 配额 */
+.cycle-toggle { display: flex; gap: 8px; margin: 14px 0 4px; }
+.cycle-toggle .chip { flex: 1; text-align: center; font-weight: 600; }
+.chip.active { background: var(--leaf); color: #fff; border-color: var(--leaf); }
+.plan-card { position: relative; }
+.plan-card.recommended { border: 2px solid var(--leaf); box-shadow: 0 10px 26px rgba(62, 155, 95, 0.14); }
+.plan-price { display: flex; align-items: baseline; gap: 6px; }
+.plan-price b { font-family: var(--en); font-size: 30px; font-weight: 800; color: var(--ink); }
+.plan-price span { font-size: 12px; color: var(--muted); }
+.quota-bubble { border: 1px dashed var(--leaf); background: #f6fbf7; }
+
+/* ---------------------------------------------------------------- 故事 */
+.story-text { font-family: var(--en); font-size: 18px; line-height: 1.95; letter-spacing: 0.2px; }

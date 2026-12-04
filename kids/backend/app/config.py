@@ -42,7 +42,8 @@ class Settings:
 
     # 产品护栏
     max_daily_minutes: int = int(os.getenv("STARSPROUT_MAX_DAILY_MINUTES", "30"))
-    free_chat_turns_per_day: int = int(os.getenv("STARSPROUT_FREE_CHAT_TURNS", "20"))
+    # 对话/故事/档案的日配额已改由 app/billing.py 按套餐给出（免费的 20 轮
+    # 与「不无限陪伴」的定位相矛盾，也会烧掉评测用的 token 预算）。
     rate_limit_enabled: bool = os.getenv("STARSPROUT_RATELIMIT", "1").lower() not in ("0", "false", "off", "no")
     # 单节课内同一题目的最大作答次数（防止刷 XP，同时允许一次改错机会）
     max_attempts_per_item: int = int(os.getenv("STARSPROUT_MAX_ATTEMPTS", "2"))

@@ -16,6 +16,7 @@ const store = {
   familyCode: "",
   me: null,
   lesson: null,
+  parentKid: null,
 };
 
 function loadStore() {
@@ -24,9 +25,9 @@ function loadStore() {
   } catch (_) {}
 }
 function saveStore() {
-  const { token, parentToken, role, child, familyCode, authViaQuery } = store;
+  const { token, parentToken, role, child, familyCode, authViaQuery, parentKid } = store;
   try {
-    localStorage.setItem(LS_KEY, JSON.stringify({ token, parentToken, role, child, familyCode, authViaQuery }));
+    localStorage.setItem(LS_KEY, JSON.stringify({ token, parentToken, role, child, familyCode, authViaQuery, parentKid }));
   } catch (_) {
     /* 无痕模式 / 沙箱 iframe 可能禁用 localStorage，不影响本次会话 */
   }
@@ -71,8 +72,13 @@ async function api(path, { method = "GET", body, token, retry = true } = {}) {
       store.role = null;
       saveStore();
     }
-    const err = new Error(data.detail || "网络开小差了，再试一次");
+    // detail 可能是字符串，也可能是配额这类结构化对象（402）
+    const detail = data.detail;
+    const message =
+      typeof detail === "string" ? detail : detail && detail.message ? detail.message : "网络开小差了，再试一次";
+    const err = new Error(message);
     err.status = res.status;
+    err.payload = typeof detail === "object" ? detail : null;
     throw err;
   }
   return data;
@@ -320,6 +326,7 @@ async function renderToday() {
               <span class="pill">答对 ${me.today.correct}/${me.today.answered}</span>
               <span class="pill sky">开口 ${me.today.speaking}</span>
               <span class="pill sun">⚡ ${p.xp} XP</span>
+              ${me.quota?.chat ? `<span class="pill sky">导师还剩 ${me.quota.chat.left} 轮</span>` : ""}
             </div>
           </div>
         </div>
@@ -355,6 +362,19 @@ async function renderToday() {
         <p class="tiny muted" style="margin:10px 0 0">读完要回答一个问题——理解比读完更重要。</p>
       </div>` : ""}
 
+      <div class="card">
+        <h3 class="card-title">睡前故事 <small>用学过的词讲新故事</small></h3>
+        <div class="row" style="align-items:center;gap:12px">
+          <div class="quest-emoji" style="background:#f1ecff">🌙</div>
+          <div style="flex:1">
+            <b style="font-size:15px">让小芽讲一个</b>
+            <div class="tiny muted">冒险 / 小动物 / 太空 / 睡前 · 读给耳朵听</div>
+          </div>
+          <button class="btn soft small" id="openStory">听故事</button>
+        </div>
+        <p class="tiny muted" style="margin:10px 0 0">故事里的词都在你学过的范围里——听懂比查词重要。</p>
+      </div>
+
       ${card ? `<div class="card">
         <h3 class="card-title">给家长的一句话 <small>10 秒就能用</small></h3>
         <div class="row" style="align-items:flex-start">
@@ -382,6 +402,7 @@ async function renderToday() {
   $("#startLesson").onclick = () => startLesson("lesson");
   if ($("#startReview")) $("#startReview").onclick = () => startLesson("review");
   if ($("#openReader")) $("#openReader").onclick = () => (location.hash = "#/reader");
+  if ($("#openStory")) $("#openStory").onclick = () => (location.hash = "#/story");
   if ($("#playCard")) $("#playCard").onclick = () => speak(card.text, me.child.level.accent);
   bindTabs();
 }
@@ -800,6 +821,25 @@ function renderOfflineSummary(answered, correct) {
 /* ------------------------------------------------------------------ 离线队列 */
 const QUEUE_KEY = "starsproud.queue.v1";
 
+/* 离线读物缓存：读过的内容留在本机，地铁里也能重读（不含账号与评分） */
+const CACHE_KEY = "starssprout.reader-cache";
+function cacheGet(key) {
+  try {
+    return JSON.parse(localStorage.getItem(CACHE_KEY) || "{}")[key] || null;
+  } catch (_) {
+    return null;
+  }
+}
+function cachePut(key, value) {
+  try {
+    const all = JSON.parse(localStorage.getItem(CACHE_KEY) || "{}");
+    all[key] = value;
+    localStorage.setItem(CACHE_KEY, JSON.stringify(all));
+  } catch (_) {
+    /* 无痕模式：缓存失败不影响在线使用 */
+  }
+}
+
 function qRead() {
   try {
     return JSON.parse(localStorage.getItem(QUEUE_KEY) || "[]");
@@ -927,12 +967,18 @@ async function checkPronounceStatus() {
 async function renderReaderList() {
   app.innerHTML = `<div class="page"><div class="card"><p class="muted">正在打开读物…</p></div></div>`;
   let data;
+  let offline = false;
   try {
     data = await api("/reader");
+    cachePut("list", data);
   } catch (err) {
-    toast(err.message);
-    location.hash = "#/today";
-    return;
+    data = cacheGet("list");
+    if (!data) {
+      toast(err.message);
+      location.hash = "#/today";
+      return;
+    }
+    offline = true;
   }
   if (!data.readers.length) {
     app.innerHTML = `<div class="page"><div class="card"><p>这个级别还没有读物，先去上课吧。</p>
@@ -947,6 +993,7 @@ async function renderReaderList() {
         <div class="hello">读一读<b>已读 ${data.done}/${data.readers.length} 篇 · CEFR ${esc(data.cefr)}</b></div>
         <div class="avatar">📖</div>
       </div>
+      ${offline ? '<p class="tiny muted" style="margin:-6px 0 10px">离线中：显示上次打开的读物，答题会在联网后同步。</p>' : ""}
       <div class="readers">
         ${data.readers
           .map(
@@ -969,12 +1016,18 @@ async function renderReaderList() {
 async function renderReader(unitId) {
   app.innerHTML = `<div class="page"><div class="card"><p class="muted">正在翻开这一页…</p></div></div>`;
   let r;
+  let offline = false;
   try {
     r = await api(`/reader/${encodeURIComponent(unitId)}`);
+    cachePut(unitId, r);
   } catch (err) {
-    toast(err.message);
-    location.hash = "#/reader";
-    return;
+    r = cacheGet(unitId);
+    if (!r) {
+      toast(err.message);
+      location.hash = "#/reader";
+      return;
+    }
+    offline = true;
   }
   const accent = store.me?.child.level.accent || "en-US";
 
@@ -986,6 +1039,7 @@ async function renderReader(unitId) {
         <button class="icon-btn" id="playAll" aria-label="朗读全文">🔊</button>
       </div>
 
+      ${offline ? '<p class="tiny muted" style="margin:0 0 8px">离线阅读模式：可以朗读和点词，答题需要联网。</p>' : ""}
       <article class="card passage">${esc(r.text)}</article>
 
       <div class="card">
@@ -1022,7 +1076,11 @@ async function renderReader(unitId) {
   });
 
   const options = $("#readerOptions");
-  if (options) {
+  if (options && offline) {
+    options.querySelectorAll(".option").forEach((b) => (b.disabled = true));
+    $("#readerFeedback").innerHTML = '<p class="tiny muted">联网后就能作答，答案和解析会保留。</p>';
+  }
+  if (options && !offline) {
     options.addEventListener("click", async (e) => {
       const btn = e.target.closest(".option");
       if (!btn || btn.disabled) return;
@@ -1231,7 +1289,7 @@ async function renderChat() {
   app.innerHTML = `
     <div class="chat-page">
       <div class="topbar">
-        <div class="hello">Sprout 导师<b>今天想聊什么？</b></div>
+        <div class="hello">Sprout 导师<b>今天想聊什么？${me.quota?.chat ? ` · 还剩 ${me.quota.chat.left} 轮` : ""}</b></div>
         <div class="avatar" style="background:var(--sky-soft)">🌱</div>
       </div>
       <div class="chat-scroll" id="chatScroll">
@@ -1275,6 +1333,16 @@ async function renderChat() {
       speak(res.reply, accent);
     } catch (err) {
       $("#thinking")?.remove();
+      if (err.status === 402) {
+        // 配额用尽不是「错误」，而是一次清楚的升级说明：先保住学习闭环
+        const up = err.payload?.upgrade;
+        addBubble(`<div class="bubble tutor quota-bubble">
+            <div class="en">${esc(err.message)}</div>
+            <div class="zh">${esc(err.payload?.hint || "课程和复习不受影响，随时可以继续。")}</div>
+            ${up ? `<button class="btn soft small" style="margin-top:10px" data-go-plans>升级 ${esc(up.name)} · ¥${(up.price_year / 100).toFixed(0)}/年，每天 ${up.limit} 轮</button>` : ""}
+          </div>`);
+        return;
+      }
       addBubble(`<div class="bubble tutor"><div class="en">${esc(err.message)}</div></div>`);
     }
   };
@@ -1288,8 +1356,279 @@ async function renderChat() {
   scroll.addEventListener("click", (e) => {
     const b = e.target.closest("[data-say]");
     if (b) speak(b.dataset.say, accent);
+    if (e.target.closest("[data-go-plans]")) location.hash = "#/plans";
   });
   bindTabs();
+}
+
+/* ------------------------------------------------------------------ 故事 */
+const STORY_THEMES = [
+  { id: "adventure", label: "冒险", emoji: "🗺️" },
+  { id: "animals", label: "小动物", emoji: "🦊" },
+  { id: "space", label: "太空", emoji: "🚀" },
+  { id: "bedtime", label: "睡前", emoji: "🌙" },
+];
+
+async function renderStory(theme = "adventure") {
+  if (!store.token) return renderOnboard();
+  const accent = store.me?.child.level.accent || "en-US";
+  app.innerHTML = `
+    <div class="page">
+      <div class="topbar"><button class="icon-btn" id="backStory">←</button>
+        <div class="hello">听个故事<b>用你学过的词，讲一个新的</b></div>
+        <div class="avatar">🌙</div>
+      </div>
+      <div class="chips" id="storyThemes" style="margin-bottom:12px">
+        ${STORY_THEMES.map((t) => `<button class="chip ${t.id === theme ? "active" : ""}" data-theme="${t.id}">${t.emoji} ${t.label}</button>`).join("")}
+      </div>
+      <div id="storyBody">
+        <div class="card"><p class="muted" style="margin:0">选一个主题，小芽给你讲一个五分钟的小故事。</p>
+          <button class="btn block" id="makeStory" style="margin-top:14px">开始讲故事</button></div>
+      </div>
+      ${tabbar("today")}
+    </div>`;
+  $("#backStory").onclick = () => (location.hash = "#/today");
+  $("#storyThemes").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-theme]");
+    if (b) renderStory(b.dataset.theme);
+  });
+  $("#makeStory").onclick = async () => {
+    const body = $("#storyBody");
+    body.innerHTML = `<div class="card"><p class="muted" style="margin:0">小芽正在想开头…</p></div>`;
+    try {
+      const res = await api("/tutor/story", { method: "POST", body: { theme } });
+      body.innerHTML = `
+        <article class="card story-text">${esc(res.text)}</article>
+        <div class="card">
+          <h3 class="card-title">讲完啦 <small>可以这样聊</small></h3>
+          <div class="stack">${(res.followups || []).map((f) => `<div class="tiny">· ${esc(f)}</div>`).join("")}</div>
+          <div class="row" style="margin-top:12px;gap:10px;flex-wrap:wrap">
+            <button class="btn soft small" id="readStory">🔊 读给我听</button>
+            <button class="btn ghost small" id="anotherStory">再讲一个</button>
+          </div>
+        </div>`;
+      $("#readStory").onclick = () => speak(res.text, accent);
+      $("#anotherStory").onclick = () => renderStory(theme);
+      speak(res.text, accent);
+    } catch (err) {
+      if (err.status === 402) {
+        const up = err.payload?.upgrade;
+        body.innerHTML = `<div class="card">
+            <h3 class="card-title">今天的故事额度用完了</h3>
+            <p class="tiny muted" style="margin:0 0 12px">${esc(err.message)} ${esc(err.payload?.hint || "")}</p>
+            ${up ? `<button class="btn block" id="storyUpgrade">升级 ${esc(up.name)} · 每天 ${up.limit} 个故事</button>` : ""}
+            <button class="btn ghost block" id="storyBack" style="margin-top:10px">回今日</button>
+          </div>`;
+        if ($("#storyUpgrade")) $("#storyUpgrade").onclick = () => (location.hash = "#/plans");
+        $("#storyBack").onclick = () => (location.hash = "#/today");
+        return;
+      }
+      body.innerHTML = `<div class="card"><p>${esc(err.message)}</p>
+        <button class="btn block" id="makeStory">再试一次</button></div>`;
+      $("#makeStory").onclick = () => renderStory(theme);
+    }
+  };
+  bindTabs();
+}
+
+/* ------------------------------------------------------------------ 订阅页 */
+function yuan(cents) {
+  const v = cents / 100;
+  return Number.isInteger(v) ? String(v) : v.toFixed(1);
+}
+
+async function renderPlans() {
+  const token = store.parentToken;
+  if (!token) {
+    app.innerHTML = `
+      <div class="page">
+        <div class="topbar"><button class="icon-btn" id="backPlans">←</button><div class="hello">订阅<b>先通过家长验证</b></div><div class="avatar">🏠</div></div>
+        <div class="card">
+          <p class="muted" style="margin:0 0 12px">套餐与支付属于家长操作，需要先用 PIN 进入家长区。</p>
+          <button class="btn block" id="toParent">去家长验证</button>
+        </div>
+      </div>`;
+    $("#backPlans").onclick = () => history.back();
+    $("#toParent").onclick = () => (location.hash = "#/parent");
+    return;
+  }
+
+  app.innerHTML = `<div class="page"><div class="card"><p class="muted">正在读取套餐…</p></div></div>`;
+  const [bill, catalog] = await Promise.all([
+    api("/billing/me", { token }).catch(() => null),
+    api("/billing/plans").catch(() => null),
+  ]);
+  if (!bill || !catalog) {
+    app.innerHTML = `<div class="page"><div class="card"><p>套餐信息暂时读不到，请稍后再试。</p>
+      <button class="btn block" id="retryPlans">重试</button></div></div>`;
+    $("#retryPlans").onclick = () => renderPlans();
+    return;
+  }
+
+  const cycle = store.billingCycle === "month" ? "month" : "year";
+  const current = bill.plan;
+  const quotas = Object.fromEntries(bill.quotas.map((q) => [q.kind, q]));
+
+  app.innerHTML = `
+    <div class="page">
+      <div class="topbar"><button class="icon-btn" id="backPlans">←</button>
+        <div class="hello">订阅<b>${esc(bill.plan_name)} · ${bill.days_left ? `还剩 ${bill.days_left} 天` : "免费使用中"}</b></div>
+        <div class="avatar">🌱</div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">今天还能用多少 <small>按家庭计算</small></h3>
+        ${bill.quotas
+          .filter((q) => q.kind !== "children")
+          .map(
+            (q) => `<div class="skill-row"><span>${esc(q.label)}</span>
+              <div class="bar"><i style="width:${Math.min(100, (q.used / Math.max(1, q.limit)) * 100)}%"></i></div>
+              <b>${q.used}/${q.limit}</b></div>`
+          )
+          .join("")}
+        <p class="tiny muted" style="margin:10px 0 0">课程、复习、花园与读物都不限次——免费版也能完整学下去。</p>
+      </div>
+
+      <div class="cycle-toggle" id="cycleToggle">
+        ${catalog.cycles
+          .map((c) => `<button class="chip ${cycle === c.id ? "active" : ""}" data-cycle="${c.id}">${esc(c.name)}${c.id === "year" ? " · 更划算" : ""}</button>`)
+          .join("")}
+      </div>
+
+      ${catalog.plans
+        .filter((pl) => pl.id !== "free")
+        .map((pl) => {
+          const price = pl.price[cycle];
+          const isCurrent = current === pl.id;
+          const save = cycle === "year" ? Math.round((1 - pl.price.year / (pl.price.month * 12)) * 100) : 0;
+          return `<div class="card plan-card ${pl.recommended ? "recommended" : ""}">
+            <div class="between">
+              <div><b style="font-size:17px">${esc(pl.name)}</b>
+                <span class="tiny muted">${esc(pl.name_zh)}</span></div>
+              ${pl.recommended ? '<span class="pill leaf">最受欢迎</span>' : ""}
+            </div>
+            <p class="tiny muted" style="margin:6px 0 12px">${esc(pl.tagline)}</p>
+            <div class="plan-price"><b>¥${yuan(price)}</b><span>/${cycle === "year" ? "年" : "月"}${save > 0 ? ` · 省 ${save}%` : ""}</span></div>
+            <div class="stack" style="margin:12px 0 14px">
+              ${pl.features.map((f) => `<div class="tiny">· ${esc(f)}</div>`).join("")}
+            </div>
+            <button class="btn block ${isCurrent ? "ghost" : ""}" data-buy="${pl.id}" ${isCurrent ? "disabled" : ""}>
+              ${isCurrent ? "当前套餐" : `选择 ${esc(pl.name)}`}
+            </button>
+          </div>`;
+        })
+        .join("")}
+
+      <div class="note">
+        <b>沙箱支付</b><br/>
+        ${esc(catalog.note)} 真实环境会替换成微信/支付宝/App Store 的支付回调；这里下单只为验证权益与配额是否生效。
+      </div>
+
+      ${bill.receipts.length
+        ? `<div class="card"><h3 class="card-title">订单记录</h3>
+            <div class="stack">${bill.receipts
+              .map(
+                (r) => `<div class="between tiny"><span>${esc(r.plan_name)} · ${r.cycle === "year" ? "年付" : "月付"} · ${esc(r.status)}</span>
+                  <span class="muted">¥${yuan(r.amount_cents)} · ${esc(r.started_at.slice(0, 10))}</span></div>`
+              )
+              .join("")}</div></div>`
+        : ""}
+
+      ${current !== "free"
+        ? `<button class="btn ghost block" id="cancelPlan" style="margin-top:12px">退订（回到免费版）</button>`
+        : ""}
+
+      <div class="row" style="margin-top:16px;gap:10px">
+        <button class="btn ghost small" style="flex:1" id="plansPrivacy">隐私说明</button>
+        <button class="btn ghost small" style="flex:1" id="plansParent">家长区</button>
+      </div>
+      <p class="tiny muted" style="text-align:center;margin:18px 0 0">所有价格含税 · 随时可退 · 不自动续费（演示）</p>
+    </div>`;
+
+  $("#backPlans").onclick = () => (location.hash = store.parentToken && store.role === "parent" ? "#/parent" : "#/today");
+  $("#cycleToggle").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-cycle]");
+    if (!b) return;
+    store.billingCycle = b.dataset.cycle;
+    renderPlans();
+  });
+  app.querySelectorAll("[data-buy]").forEach((btn) => {
+    btn.onclick = async () => {
+      const plan = btn.dataset.buy;
+      const price = catalog.plans.find((p) => p.id === plan).price[cycle];
+      const ok = confirm(`沙箱支付 ¥${yuan(price)}（${cycle === "year" ? "年付" : "月付"}），不会真实扣款。继续？`);
+      if (!ok) return;
+      btn.disabled = true;
+      try {
+        const receipt = await api("/billing/checkout", { method: "POST", token, body: { plan, cycle } });
+        celebrate();
+        toast(`已开通 ${receipt.plan_name}，${receipt.sandbox ? "沙箱环境不扣款" : "支付成功"}`);
+        store.me = null;
+        renderPlans();
+      } catch (err) {
+        btn.disabled = false;
+        toast(err.message);
+      }
+    };
+  });
+  if ($("#cancelPlan")) {
+    $("#cancelPlan").onclick = async () => {
+      if (!confirm("退订后立即回到免费版，配额会随之收紧。确定吗？")) return;
+      try {
+        await api("/billing/cancel", { method: "POST", token });
+        store.me = null;
+        toast("已回到免费版");
+        renderPlans();
+      } catch (err) {
+        toast(err.message);
+      }
+    };
+  }
+  $("#plansPrivacy").onclick = () => (location.hash = "#/privacy");
+  $("#plansParent").onclick = () => (location.hash = "#/parent");
+}
+
+/* ------------------------------------------------------------------ 添加孩子 */
+function openAddChild() {
+  const layer = $("#sheet");
+  showSheet(layer);
+  layer.innerHTML = `<div class="sheet-mask"></div><div class="sheet">
+    <h3>添加孩子</h3>
+    <p class="tiny muted" style="margin:0 0 12px">每个孩子有独立的进度、难度与报告，互不干扰。</p>
+    <div class="field"><label>小名</label><input class="input" id="newKidName" maxlength="24" placeholder="例如 Leo" /></div>
+    <div class="field"><label>年龄（3-12 岁）</label><input class="input" id="newKidAge" inputmode="numeric" value="7" maxlength="2" /></div>
+    <label class="consent"><input type="checkbox" id="newKidConsent" />
+      <span>我是监护人，同意为孩子创建学习档案（<a href="#/privacy" class="link">隐私说明</a>）</span></label>
+    <div id="addKidMsg"></div>
+    <button class="btn block" id="createKid" style="margin-top:12px">创建</button>
+  </div>`;
+  layer.querySelector(".sheet-mask").onclick = () => hideSheet(layer);
+  $("#createKid").onclick = async () => {
+    const name = $("#newKidName").value.trim();
+    const age = Number($("#newKidAge").value);
+    if (!name) return toast("先写个小名");
+    if (!(age >= 3 && age <= 12)) return toast("年龄需要在 3-12 岁之间");
+    if (!$("#newKidConsent").checked) return toast("请先勾选监护人同意");
+    try {
+      const created = await api("/children", {
+        method: "POST",
+        token: store.parentToken,
+        body: { name, age, daily_goal: 10, consent: true },
+      });
+      store.parentKid = created.child.id;
+      hideSheet(layer);
+      toast(`${name} 的档案建好了`);
+      renderParent();
+    } catch (err) {
+      if (err.status === 402) {
+        const up = err.payload?.upgrade;
+        $("#addKidMsg").innerHTML = `<div class="warn" style="margin-top:10px">${esc(err.message)}
+          ${up ? `<br/><a href="#/plans" class="link">升级 ${esc(up.name)} 可建 ${up.limit} 个档案 →</a>` : ""}</div>`;
+        return;
+      }
+      toast(err.message);
+    }
+  };
 }
 
 /* ------------------------------------------------------------------ 家长 */
@@ -1338,17 +1677,29 @@ async function renderParent() {
     saveStore();
     return renderParent();
   }
-  const kid = ov.children[0];
+  const kids = ov.children || [];
+  const kid = kids.find((k) => k.child.id === store.parentKid) || kids[0];
   if (!kid) {
     app.innerHTML = `<div class="page parent"><div class="card"><p>还没有孩子档案。</p></div></div>${tabbar("parent")}`;
     return bindTabs();
   }
+  store.parentKid = kid.child.id;
   const report = await api(`/parent/report/${kid.child.id}`, { token: store.parentToken }).catch(() => null);
+  const bill = await api("/billing/me", { token: store.parentToken }).catch(() => null);
   const m = kid.mastery;
 
   app.innerHTML = `
     <div class="page parent">
       <div class="topbar"><div class="hello">家长区<b>${esc(kid.child.name)} · ${kid.child.age} 岁 · CEFR ${esc(kid.child.level.cefr)}</b></div><div class="avatar">🏠</div></div>
+
+      <div class="chips" id="kidSwitch" style="margin-bottom:12px">
+        ${kids
+          .map(
+            (k) => `<button class="chip ${k.child.id === kid.child.id ? "active" : ""}" data-kid="${esc(k.child.id)}">${esc(k.child.name)}</button>`
+          )
+          .join("")}
+        <button class="chip" id="addKid">＋ 添加孩子</button>
+      </div>
 
       <div class="card">
         <h3 class="card-title">今天 <small>地板值 ${kid.habit.goal_minutes} 分钟</small></h3>
@@ -1412,6 +1763,18 @@ async function renderParent() {
           : `<p class="tiny muted" style="margin:0">还没有音素级评测数据。孩子每次开口跟读都会记一分，不保存录音。</p>`}
       </div>` : ""}
 
+      ${bill ? `<div class="card">
+        <h3 class="card-title">订阅 <small>${esc(bill.plan_name)}${bill.days_left ? ` · 还剩 ${bill.days_left} 天` : ""}</small></h3>
+        <div class="stack" style="margin-bottom:10px">
+          ${bill.quotas
+            .map((q) => `<div class="between tiny"><span>${esc(q.label)}${q.period === "day" ? "（今天）" : ""}</span>
+              <span class="muted">${q.used}/${q.limit}</span></div>`)
+            .join("")}
+        </div>
+        <p class="tiny muted" style="margin:0 0 10px">课程、复习、花园与读物不限次；配额只针对有服务器成本的 AI 功能。</p>
+        <button class="btn soft small" id="openPlans">${bill.plan === "free" ? "看看 Plus / Family" : "管理订阅"}</button>
+      </div>` : ""}
+
       <div class="card">
         <h3 class="card-title">数据与隐私 <small>随时可导出/删除</small></h3>
         <p class="tiny muted" style="margin:0 0 10px">只保存小名、年龄与学习记录；发音只存分数，不存录音。</p>
@@ -1456,7 +1819,16 @@ async function renderParent() {
       }
     };
   });
+  $("#kidSwitch")?.addEventListener("click", (e) => {
+    const add = e.target.closest("#addKid");
+    if (add) return openAddChild();
+    const b = e.target.closest("[data-kid]");
+    if (!b) return;
+    store.parentKid = b.dataset.kid;
+    renderParent();
+  });
   $("#backChild").onclick = () => (location.hash = "#/today");
+  if ($("#openPlans")) $("#openPlans").onclick = () => (location.hash = "#/plans");
   $("#exportData").onclick = async () => {
     try {
       const data = await api(`/parent/export/${kid.child.id}`, { token: store.parentToken });
@@ -1525,11 +1897,11 @@ function shuffle(arr) {
 
 async function router() {
   const route = (location.hash || "#/today").replace("#/", "").split("?")[0];
-  if (!store.token && !["today", "parent", "privacy"].includes(route)) {
+  if (!store.token && !["today", "parent", "privacy", "plans"].includes(route)) {
     return renderOnboard();
   }
   // 从家长区返回孩子端时恢复孩子身份（两个令牌并存，按路由切换）
-  if (["today", "garden", "chat", "lesson", "reader"].includes(route) && store.token) {
+  if (["today", "garden", "chat", "lesson", "reader", "story"].includes(route) && store.token) {
     store.role = "child";
   }
   if (route.startsWith("reader/")) {
@@ -1551,6 +1923,10 @@ async function router() {
       return renderParent();
     case "reader":
       return renderReaderList();
+    case "plans":
+      return renderPlans();
+    case "story":
+      return renderStory();
     case "privacy":
       return renderPrivacy();
     default:

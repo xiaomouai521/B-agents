@@ -8,6 +8,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from . import billing
 from . import pronunciation
 from . import ratelimit
 from . import services as svc
@@ -178,7 +179,12 @@ def select_child(child_id: str, p: dict = Depends(_parent)) -> dict:
 # ------------------------------------------------------------------ 孩子主页
 @router.get("/me")
 def me(child_id: str = Depends(_child)) -> dict:
-    return svc.me_state(child_id)
+    state = svc.me_state(child_id)
+    # 前端要显示「今天还能聊 3 轮」：把套餐与两项日配额一并带上，避免多一次请求
+    st = billing.state(svc.get_child(child_id)["family_id"])
+    state["plan"] = st["plan"]
+    state["quota"] = {q["kind"]: q for q in st["quotas"] if q["kind"] in ("chat", "story")}
+    return state
 
 
 @router.get("/lesson/next")
@@ -275,6 +281,11 @@ async def tutor_pronounce_audio(body: PronounceAudioIn, child_id: str = Depends(
     if body.mime not in pronunciation.AZURE_MIME:
         raise HTTPException(status_code=415, detail="只接受 wav 或 ogg/opus 短音频")
 
+    try:
+        billing.enforce_child(child_id, "voice")
+    except billing.QuotaExceeded as exc:
+        raise HTTPException(status_code=402, detail=exc.payload)
+
     result = await pronunciation.score_audio(body.target, audio, body.mime, body.transcript)
     if result.get("provider") != "azure":
         raise HTTPException(status_code=502, detail="评测服务暂时不可用，请用文本评测")
@@ -302,6 +313,38 @@ class ReaderAnswerIn(BaseModel):
 def reader_answer(unit_id: str, body: ReaderAnswerIn, child_id: str = Depends(_child)) -> dict:
     _limit(f"reader:{child_id}", 120, 3600)
     return svc.reader_answer(child_id, unit_id, body.response)
+
+
+# ------------------------------------------------------------------ 订阅 / 变现
+class CheckoutIn(BaseModel):
+    plan: str = Field(pattern="^(plus|family)$")
+    cycle: str = Field(default="year", pattern="^(month|year)$")
+
+
+@router.get("/billing/plans")
+def billing_plans() -> dict:
+    """公开定价：不做登录墙，价格与权益必须能被比较。"""
+    return billing.catalog()
+
+
+@router.get("/billing/me")
+def billing_me(p: dict = Depends(_parent)) -> dict:
+    return {**billing.state(p["family_id"]), "receipts": billing.receipts(p["family_id"])}
+
+
+@router.post("/billing/checkout")
+def billing_checkout(body: CheckoutIn, p: dict = Depends(_parent)) -> dict:
+    """沙箱支付：立即生效、不扣款；真实环境替换为支付回调即可。"""
+    _limit(f"checkout:{p['family_id']}", 10, 600)
+    try:
+        return billing.checkout(p["family_id"], body.plan, body.cycle)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="套餐或周期不正确")
+
+
+@router.post("/billing/cancel")
+def billing_cancel(p: dict = Depends(_parent)) -> dict:
+    return billing.cancel(p["family_id"])
 
 
 # ------------------------------------------------------------------ 合规

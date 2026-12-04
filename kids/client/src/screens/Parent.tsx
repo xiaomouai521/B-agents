@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Alert, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { api, loadSession, Me, saveSession } from "../api";
+import { api, ApiError, BillingState, loadSession, Me, saveSession } from "../api";
 import { Button, Card, Pill, ProgressBar, SectionTitle } from "../components";
 import { theme } from "../theme";
 
@@ -12,6 +12,7 @@ export default function Parent({ me, onBack }: { me: Me; onBack: () => void }) {
   const [overview, setOverview] = useState<any>(null);
   const [report, setReport] = useState<any>(null);
   const [needPin, setNeedPin] = useState(false);
+  const [bill, setBill] = useState<BillingState | null>(null);
 
   useEffect(() => {
     loadSession().then((s) => {
@@ -25,6 +26,7 @@ export default function Parent({ me, onBack }: { me: Me; onBack: () => void }) {
             setOverview(ov);
             const kid = ov.children?.[0];
             if (kid) api.parentReport(kid.child.id).then(setReport).catch(() => {});
+            api.billingMe().then(setBill).catch(() => {});
           })
           .catch(() => setNeedPin(true));
       } else {
@@ -42,9 +44,22 @@ export default function Parent({ me, onBack }: { me: Me; onBack: () => void }) {
       setOverview(ov);
       const kid = ov.children?.[0];
       if (kid) api.parentReport(kid.child.id).then(setReport).catch(() => {});
+      api.billingMe().then(setBill).catch(() => {});
       setNeedPin(false);
     } catch (e: any) {
       Alert.alert("验证失败", e.message);
+    }
+  }
+
+  async function checkout(plan: "plus" | "family") {
+    // 沙箱支付：不扣款，只验证权益与配额链路（真实环境换成支付 SDK 回调）
+    try {
+      const receipt = await api.checkout(plan, "year");
+      setBill(receipt.entitlement);
+      Alert.alert("已开通", `${receipt.plan_name} 到期时间 ${receipt.expires_at.slice(0, 10)}${receipt.sandbox ? "（沙箱环境不扣款）" : ""}`);
+    } catch (e) {
+      const err = e as ApiError;
+      Alert.alert("开通失败", err.message);
     }
   }
 
@@ -156,6 +171,33 @@ export default function Parent({ me, onBack }: { me: Me; onBack: () => void }) {
           ))}
         </View>
       </Card>
+
+      {bill ? (
+        <Card style={{ marginTop: 14 }}>
+          <SectionTitle title="订阅" hint={`${bill.plan_name}${bill.days_left ? ` · 还剩 ${bill.days_left} 天` : ""}`} />
+          {bill.quotas.map((q) => (
+            <View key={q.kind} style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 5 }}>
+              <Text style={{ fontSize: 13, color: c.ink2 }}>
+                {q.label}
+                {q.period === "day" ? "（今天）" : ""}
+              </Text>
+              <Text style={styles.tiny}>{q.used}/{q.limit}</Text>
+            </View>
+          ))}
+          <Text style={styles.tiny}>课程、复习与读物不限次；配额只针对有服务器成本的 AI 功能。</Text>
+          <View style={{ flexDirection: "row", gap: 8, marginTop: 12 }}>
+            {(["plus", "family"] as const).map((plan) => (
+              <Button
+                key={plan}
+                label={bill.plan === plan ? "当前套餐" : plan === "plus" ? "Plus ¥199/年" : "Family ¥399/年"}
+                variant={bill.plan === plan ? "ghost" : "solid"}
+                onPress={() => checkout(plan)}
+                style={{ flex: 1 }}
+              />
+            ))}
+          </View>
+        </Card>
+      ) : null}
 
       <Card style={{ marginTop: 14, backgroundColor: c.skySoft, borderColor: "#D3E7F6" }}>
         <Text style={{ fontSize: 12.5, color: "#2B5F80", lineHeight: 20 }}>

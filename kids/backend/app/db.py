@@ -149,6 +149,20 @@ CREATE TABLE IF NOT EXISTS stories (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS subscriptions (
+  id           TEXT PRIMARY KEY,
+  family_id    TEXT NOT NULL REFERENCES families(id),
+  plan         TEXT NOT NULL,                -- plus | family
+  cycle        TEXT NOT NULL,                -- month | year
+  amount_cents INTEGER NOT NULL DEFAULT 0,
+  provider     TEXT NOT NULL DEFAULT 'sandbox',
+  status       TEXT NOT NULL DEFAULT 'active', -- active | canceled | expired
+  started_at   TEXT NOT NULL,
+  expires_at   TEXT NOT NULL,
+  created_at   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sub_family ON subscriptions(family_id, created_at);
+
 CREATE TABLE IF NOT EXISTS reports (
   child_id   TEXT NOT NULL,
   week       TEXT NOT NULL,
@@ -192,6 +206,7 @@ def init_db() -> None:
         conn.executescript(SCHEMA)
         # 兼容旧库：离线重放与复习步骤需要的列
         _ensure_columns(conn, "children", {"consent_at": "TEXT"})
+        _ensure_columns(conn, "families", {"plan_expires_at": "TEXT"})
         _ensure_columns(conn, "practice_events", {
             "is_review": "INTEGER NOT NULL DEFAULT 0",
             "step_id": "TEXT",

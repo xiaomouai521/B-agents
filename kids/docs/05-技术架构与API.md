@@ -132,6 +132,10 @@ kids/
 | GET | `/parent/export/{child_id}` | 家长 | 导出孩子全部学习数据（JSON） |
 | DELETE | `/parent/children/{child_id}` | 家长 | 彻底删除孩子档案及全部关联记录 |
 | GET | `/metrics` | 公开 | 进程内指标：请求量、5xx、429、最慢路由 |
+| GET | `/billing/plans` | 公开 | 三档定价与各自配额（H5/客户端/落地页共用） |
+| GET | `/billing/me` | 家长 | 当前方案、到期天数、四项配额用量、订单记录 |
+| POST | `/billing/checkout` | 家长 | 沙箱下单（`{plan, cycle}`），写入流水并立即生效 |
+| POST | `/billing/cancel` | 家长 | 退订回免费版 |
 | GET | `/health/echo` | 公开 | 排障：服务端实际收到的请求头名称与布尔位 |
 | POST | `/habits/intention` | 孩子 | 保存「如果…那么…」计划 |
 | GET | `/parent/overview` | 家长 | 所有孩子的今日/本周/薄弱项 |

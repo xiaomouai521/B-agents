@@ -1,6 +1,7 @@
 import pytest
 
 from app import srs
+from app.billing import PLANS
 from app.tutor import score_pronunciation
 
 
@@ -224,12 +225,17 @@ def test_review_lesson_is_due_only_or_explicitly_falls_back(client, child):
 
 
 def test_chat_daily_limit_cannot_be_bypassed(client, child):
+    """免费套餐 8 轮：第 9 轮必须是 402，并带上「升级能得到什么」。"""
     h = auth(child["token"])
-    for i in range(settings.free_chat_turns_per_day):
+    limit = PLANS["free"]["quota"]["chat"]
+    for i in range(limit):
         r = client.post("/api/v1/tutor/chat", headers=h, json={"message": f"hello {i}"})
         assert r.status_code == 200, r.text
     blocked = client.post("/api/v1/tutor/chat", headers=h, json={"message": "one more"})
-    assert blocked.status_code == 429
+    assert blocked.status_code == 402
+    body = blocked.json()["detail"]
+    assert body["code"] == "quota_exceeded" and body["kind"] == "chat"
+    assert body["upgrade"]["limit"] > limit
 
 
 def test_tutor_refuses_private_info(client, child):
@@ -586,10 +592,11 @@ def test_token_accepted_from_custom_header_and_query(client, child):
     r = client.get(f"/api/v1/me?t={child['token']}")
     assert r.status_code == 200, r.text
 
+    fresh = client.post("/api/v1/auth/family", json={"pin": "4321"}).json()
     r = client.post(
         "/api/v1/children",
         json={"name": "Dad", "age": 7, "daily_goal": 12, "consent": True},
-        headers={"X-StarSprout-Token": child["family"]["token"]},
+        headers={"X-StarSprout-Token": fresh["token"]},
     )
     assert r.status_code == 200, r.text
 
@@ -701,3 +708,108 @@ def test_parent_report_includes_speaking_trend(client, child):
     assert speaking["samples"] >= 1
     assert speaking["avg_score"] == 62
     assert speaking["weak_phonemes"][0]["phoneme"] == "æ"
+
+
+# ---------------------------------------------------------------- 本轮：订阅 / 配额
+def test_billing_catalog_is_public_and_priced(client):
+    r = client.get("/api/v1/billing/plans")
+    assert r.status_code == 200
+    body = r.json()
+    plans = {p["id"]: p for p in body["plans"]}
+    assert set(plans) == {"free", "plus", "family"}
+    assert plans["plus"]["price"]["year"] == 19900      # ¥199
+    assert plans["family"]["price"]["year"] == 39900    # ¥399
+    assert plans["plus"]["recommended"] is True
+    assert body["sandbox"] is True
+
+
+def test_free_family_state_shows_quota(client, family):
+    body = client.get("/api/v1/billing/me", headers=auth(family["token"])).json()
+    assert body["plan"] == "free"
+    quotas = {q["kind"]: q for q in body["quotas"]}
+    assert quotas["chat"]["limit"] == PLANS["free"]["quota"]["chat"]
+    assert quotas["children"]["limit"] == 1
+    assert quotas["chat"]["left"] == quotas["chat"]["limit"]
+    assert body["receipts"] == []
+
+
+def test_checkout_upgrades_plan_and_limits(client, family):
+    h = auth(family["token"])
+    r = client.post("/api/v1/billing/checkout", headers=h, json={"plan": "plus", "cycle": "year"})
+    assert r.status_code == 200, r.text
+    receipt = r.json()
+    assert receipt["sandbox"] is True
+    assert receipt["amount_cents"] == 19900
+    ent = receipt["entitlement"]
+    assert ent["plan"] == "plus"
+    assert {q["kind"]: q for q in ent["quotas"]}["chat"]["limit"] == PLANS["plus"]["quota"]["chat"]
+
+    after = client.get("/api/v1/billing/me", headers=h).json()
+    assert after["plan"] == "plus"
+    assert len(after["receipts"]) == 1
+    assert after["days_left"] >= 360
+
+
+def test_checkout_rejects_unknown_plan(client, family):
+    r = client.post("/api/v1/billing/checkout", headers=auth(family["token"]),
+                    json={"plan": "pro", "cycle": "year"})
+    assert r.status_code in (400, 422)
+
+
+def test_free_plan_blocks_extra_child_with_upgrade_hint(client, family):
+    h = auth(family["token"])
+    first = client.post("/api/v1/children", headers=h,
+                        json={"name": "One", "age": 6, "daily_goal": 10, "consent": True})
+    assert first.status_code == 200, first.text
+    second = client.post("/api/v1/children", headers=h,
+                         json={"name": "Two", "age": 8, "daily_goal": 10, "consent": True})
+    assert second.status_code == 402
+    detail = second.json()["detail"]
+    assert detail["kind"] == "children" and detail["upgrade"]["plan"] == "plus"
+
+    client.post("/api/v1/billing/checkout", headers=h, json={"plan": "plus", "cycle": "month"})
+    third = client.post("/api/v1/children", headers=h,
+                        json={"name": "Two", "age": 8, "daily_goal": 10, "consent": True})
+    assert third.status_code == 200, third.text
+
+
+def test_story_quota_unlocks_after_upgrade(client, child):
+    h = auth(child["token"])
+    limit = PLANS["free"]["quota"]["story"]
+    for _ in range(limit):
+        assert client.post("/api/v1/tutor/story", headers=h, json={"theme": "space"}).status_code == 200
+    blocked = client.post("/api/v1/tutor/story", headers=h, json={"theme": "space"})
+    assert blocked.status_code == 402
+    assert blocked.json()["detail"]["kind"] == "story"
+
+    client.post("/api/v1/billing/checkout", headers=auth(child["family"]["token"]),
+                json={"plan": "family", "cycle": "year"})
+    assert client.post("/api/v1/tutor/story", headers=h, json={"theme": "space"}).status_code == 200
+
+
+def test_cancel_returns_to_free(client, family):
+    h = auth(family["token"])
+    client.post("/api/v1/billing/checkout", headers=h, json={"plan": "family", "cycle": "year"})
+    body = client.post("/api/v1/billing/cancel", headers=h).json()
+    assert body["plan"] == "free"
+    assert body["expires_at"] is None
+
+
+def test_expired_plan_falls_back_to_free(client, family):
+    h = auth(family["token"])
+    client.post("/api/v1/billing/checkout", headers=h, json={"plan": "plus", "cycle": "month"})
+    with tx() as conn:
+        conn.execute(
+            "UPDATE families SET plan_expires_at=? WHERE id=?",
+            ("2020-01-01T00:00:00+00:00", family["family_id"]),
+        )
+    body = client.get("/api/v1/billing/me", headers=h).json()
+    assert body["plan"] == "free"
+    assert body["days_left"] == 0
+
+
+def test_me_exposes_remaining_chat_quota(client, child):
+    body = client.get("/api/v1/me", headers=auth(child["token"])).json()
+    assert body["plan"] == "free"
+    assert body["quota"]["chat"]["limit"] == PLANS["free"]["quota"]["chat"]
+    assert body["quota"]["chat"]["left"] == PLANS["free"]["quota"]["chat"]

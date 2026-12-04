@@ -16,6 +16,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from fastapi import HTTPException
 
+from . import billing
 from . import gamification as g
 from . import tutor
 from .config import settings
@@ -78,6 +79,10 @@ def create_child(
 ) -> dict:
     if not 3 <= age <= 12:
         raise HTTPException(status_code=400, detail="目前支持 3-12 岁")
+    try:
+        billing.enforce(family_id, "children")
+    except billing.QuotaExceeded as exc:
+        raise HTTPException(status_code=402, detail=exc.payload)
     if not consent:
         # COPPA / GDPR-K 的最低要求：没有监护人同意，不建儿童档案
         raise HTTPException(status_code=400, detail="需要监护人同意后才能创建孩子档案")
@@ -806,9 +811,12 @@ def _assert_chat_allowed(conn: sqlite3.Connection, child_id: str) -> None:
 
     之前在线与离线两条路径各自实现，导致 `chat_async`（真实 API 走这条）
     漏掉了限额——既是成本漏洞，也让「不无限陪伴」的产品承诺失效。
+    现在限额来自套餐（billing），免费 8 轮 / Plus 40 / Family 120。
     """
-    if _chat_turns_today(conn, child_id) >= settings.free_chat_turns_per_day:
-        raise HTTPException(status_code=429, detail="今天和导师聊得够多啦，去花园看看吧")
+    try:
+        billing.enforce_child(child_id, "chat", conn)
+    except billing.QuotaExceeded as exc:
+        raise HTTPException(status_code=402, detail=exc.payload)
 
 
 def chat(child_id: str, message: str) -> dict:
@@ -866,6 +874,10 @@ async def chat_async(child_id: str, message: str) -> dict:
 
 
 def story(child_id: str, theme: str = "adventure") -> dict:
+    try:
+        billing.enforce_child(child_id, "story")
+    except billing.QuotaExceeded as exc:
+        raise HTTPException(status_code=402, detail=exc.payload)
     child = get_child(child_id)
     level = cur.level(child["level_id"])
     text = tutor.offline_story(child["name"], theme, level)

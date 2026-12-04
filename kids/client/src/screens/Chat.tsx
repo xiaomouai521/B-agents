@@ -32,7 +32,11 @@ export default function Chat({ me }: { me: Me }) {
       setMessages((m) => [...m, { role: "tutor", en: res.reply, zh: res.reply_zh }]);
       speak(res.reply, me.child.level.accent);
     } catch (e: any) {
-      setMessages((m) => [...m, { role: "tutor", en: e.message }]);
+      // 402 = 配额用尽：不是故障，而是一次清楚的升级说明
+      const zh = e?.status === 402
+        ? `今天的话语额度用完啦。${e?.payload?.hint || "课程和复习不受影响。"}${e?.payload?.upgrade ? ` 升级 ${e.payload.upgrade.name} 后每天 ${e.payload.upgrade.limit} 轮。` : ""}`
+        : undefined;
+      setMessages((m) => [...m, { role: "tutor", en: e.message, zh }]);
     } finally {
       setBusy(false);
       setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 60);
