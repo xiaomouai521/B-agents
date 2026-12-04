@@ -89,9 +89,12 @@ CREATE TABLE IF NOT EXISTS practice_events (
   latency_ms INTEGER,
   hint_used  INTEGER NOT NULL DEFAULT 0,
   is_review  INTEGER NOT NULL DEFAULT 0,
+  step_id    TEXT,
+  client_event_id TEXT,
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_events_child ON practice_events(child_id, created_at);
+-- 幂等唯一索引在 init_db() 里创建：旧库要先补 client_event_id 列，否则这里会报 no such column
 
 CREATE TABLE IF NOT EXISTS badges (
   child_id  TEXT NOT NULL,
@@ -155,9 +158,27 @@ def tx():
         conn.close()
 
 
+def _ensure_columns(conn: sqlite3.Connection, table: str, columns: dict[str, str]) -> None:
+    """轻量迁移：SQLite 无法为已存在的表自动加列，这里按需 ALTER。"""
+    existing = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+    for name, ddl in columns.items():
+        if name not in existing:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}")
+
+
 def init_db() -> None:
     with tx() as conn:
         conn.executescript(SCHEMA)
+        # 兼容旧库：离线重放与复习步骤需要的列
+        _ensure_columns(conn, "practice_events", {
+            "is_review": "INTEGER NOT NULL DEFAULT 0",
+            "step_id": "TEXT",
+            "client_event_id": "TEXT",
+        })
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_events_idempotent"
+            " ON practice_events(session_id, client_event_id) WHERE client_event_id IS NOT NULL"
+        )
 
 
 def q(conn: sqlite3.Connection, sql: str, params: Iterable[Any] = ()) -> list[dict]:

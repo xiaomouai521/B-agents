@@ -1,11 +1,14 @@
 """HTTP API（/api/v1）。路由只负责鉴权、校验与序列化。"""
 from __future__ import annotations
 
+import base64
+import binascii
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from . import pronunciation
 from . import ratelimit
 from . import services as svc
 from .config import settings
@@ -63,11 +66,13 @@ class ChildIn(BaseModel):
 
 
 class AnswerIn(BaseModel):
-    item_id: str
+    item_id: str | None = None    # 给了 step_id 时可省略，服务端从 "<item>:<stage>" 反推
     response: str = ""
     mode: str = "choice"          # choice | type | speak | listen
     latency_ms: int | None = None
     hint_used: bool = False
+    step_id: str | None = None            # 复习三段式的步骤（重认/回忆/造句）
+    client_event_id: str | None = None    # 离线补传的幂等键
 
 
 class CompleteIn(BaseModel):
@@ -89,6 +94,13 @@ class StoryIn(BaseModel):
 class PronounceIn(BaseModel):
     target: str
     transcript: str
+
+
+class PronounceAudioIn(BaseModel):
+    target: str = Field(min_length=1, max_length=200)
+    audio_base64: str = Field(min_length=8, max_length=2_800_000)
+    mime: str = "audio/wav"
+    transcript: str = ""
 
 
 class IntentionIn(BaseModel):
@@ -187,8 +199,15 @@ def lesson_start(body: StartIn | None = None, child_id: str = Depends(_child)) -
 @router.post("/lesson/{session_id}/answer")
 def lesson_answer(session_id: str, body: AnswerIn, child_id: str = Depends(_child)) -> dict:
     _limit(f"answer:{child_id}", 150, 60)
+    item_id = body.item_id
+    if not item_id:
+        if not body.step_id:
+            raise HTTPException(status_code=400, detail="需要 item_id 或 step_id")
+        # step_id 形如 "p-invention:recognize"，道具 id 本身不含冒号
+        item_id = body.step_id.rsplit(":", 1)[0]
     return svc.answer(
-        child_id, session_id, body.item_id, body.response, body.mode, body.latency_ms, body.hint_used
+        child_id, session_id, item_id, body.response, body.mode, body.latency_ms,
+        body.hint_used, body.step_id, body.client_event_id,
     )
 
 
@@ -222,8 +241,41 @@ def tutor_daily(child_id: str = Depends(_child)) -> dict:
 
 @router.post("/tutor/pronounce")
 def tutor_pronounce(body: PronounceIn, child_id: str = Depends(_child)) -> dict:
-    from .tutor import score_pronunciation
-    return score_pronunciation(body.target, body.transcript)
+    return pronunciation.score_text(body.target, body.transcript)
+
+
+@router.get("/tutor/pronounce/status")
+def pronounce_status() -> dict:
+    """客户端据此决定「录音频送音素级评测」还是「直接用文本评测」。"""
+    return {
+        "provider": pronunciation.provider(),
+        "phoneme_level": pronunciation.azure_enabled(),
+        "accepted_mime": sorted(pronunciation.AZURE_MIME),
+        "fallback": "text",
+    }
+
+
+@router.post("/tutor/pronounce-audio")
+async def tutor_pronounce_audio(body: PronounceAudioIn, child_id: str = Depends(_child)) -> dict:
+    _limit(f"pronounce:{child_id}", 120, 3600)
+    if not pronunciation.azure_enabled():
+        raise HTTPException(
+            status_code=503,
+            detail="服务端未配置音素级评测，请使用文本评测（/tutor/pronounce）",
+        )
+    try:
+        audio = base64.b64decode(body.audio_base64, validate=True)
+    except (binascii.Error, ValueError):
+        raise HTTPException(status_code=400, detail="音频数据无法解码")
+    if len(audio) > settings.max_pronounce_bytes:
+        raise HTTPException(status_code=413, detail="音频太长了，请控制在 10 秒内")
+    if body.mime not in pronunciation.AZURE_MIME:
+        raise HTTPException(status_code=415, detail="只接受 wav 或 ogg/opus 短音频")
+
+    result = await pronunciation.score_audio(body.target, audio, body.mime, body.transcript)
+    if result.get("provider") != "azure":
+        raise HTTPException(status_code=502, detail="评测服务暂时不可用，请用文本评测")
+    return result
 
 
 # ------------------------------------------------------------------ 习惯

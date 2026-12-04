@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "updated": "2026-12-04",
   "note": "种子课程库。每个 unit 带 'I can ...' 可观测目标；item 是最小可练项，skill 用于能力雷达。",
   "levels": [
@@ -283,6 +283,72 @@
             {"id": "p-help", "type": "sentence", "text": "It's okay to ask for help.", "zh": "寻求帮助是没关系的。", "emoji": "🤲", "difficulty": 3, "skills": ["reading"]},
             {"id": "p-breathe", "type": "sentence", "text": "Take a deep breath. Let's try again.", "zh": "深呼吸，我们再试一次。", "emoji": "🌬️", "difficulty": 4, "skills": ["listening", "speaking"]},
             {"id": "p-yet", "type": "sentence", "text": "I can't do it yet, but I'm learning.", "zh": "我还不会，但我正在学。", "emoji": "🌱", "difficulty": 4, "skills": ["speaking"]}
+          ]
+        },
+        {
+          "id": "u13-science",
+          "title": "How Does It Work?",
+          "title_zh": "它是怎么运作的",
+          "theme": "science",
+          "can_do": "I can explain a simple process in order.",
+          "can_do_zh": "我能按顺序解释一个简单的过程。",
+          "items": [
+            {"id": "p-invention", "type": "word", "text": "invention", "zh": "发明", "emoji": "💡", "difficulty": 4, "skills": ["vocabulary"]},
+            {"id": "p-machine", "type": "word", "text": "machine", "zh": "机器", "emoji": "⚙️", "difficulty": 3, "skills": ["vocabulary"]},
+            {"id": "p-first", "type": "word", "text": "First, ...", "zh": "首先……", "emoji": "1️⃣", "difficulty": 3, "skills": ["grammar", "speaking"]},
+            {"id": "p-then", "type": "word", "text": "Then, ...", "zh": "然后……", "emoji": "2️⃣", "difficulty": 3, "skills": ["grammar", "speaking"]},
+            {"id": "p-finally", "type": "word", "text": "Finally, ...", "zh": "最后……", "emoji": "3️⃣", "difficulty": 3, "skills": ["grammar", "speaking"]},
+            {"id": "p-because", "type": "word", "text": "because", "zh": "因为", "emoji": "🔗", "difficulty": 2, "skills": ["grammar"]},
+            {"id": "p-howdoes", "type": "sentence", "text": "How does it work?", "zh": "它是怎么运作的？", "emoji": "❓", "difficulty": 3, "skills": ["speaking"]},
+            {"id": "p-useswater", "type": "sentence", "text": "It uses water to make electricity.", "zh": "它用水来发电。", "emoji": "💧", "difficulty": 5, "skills": ["reading"]},
+            {"id": "p-asktest", "type": "sentence", "text": "First we ask a question, then we test it.", "zh": "我们先提出问题，再做实验验证。", "emoji": "🔬", "difficulty": 4, "skills": ["reading", "grammar"]},
+            {"id": "p-ifheat", "type": "sentence", "text": "If you add heat, the ice melts.", "zh": "如果加热，冰就会融化。", "emoji": "🔥", "difficulty": 5, "skills": ["reading", "grammar"]},
+            {"id": "p-scientists", "type": "sentence", "text": "Scientists try many times before they succeed.", "zh": "科学家要试很多次才会成功。", "emoji": "🧑‍🔬", "difficulty": 5, "skills": ["reading"]},
+            {"id": "p-explain", "type": "sentence", "text": "Can you explain your idea to me?", "zh": "你能把你的想法解释给我听吗？", "emoji": "🗣️", "difficulty": 4, "skills": ["speaking"]}
+          ]
+        },
+        {
+          "id": "u14-opinion",
+          "title": "I Think...",
+          "title_zh": "我认为……",
+          "theme": "opinion",
+          "can_do": "I can share an opinion and disagree kindly.",
+          "can_do_zh": "我能表达观点，并友善地表示不同意见。",
+          "items": [
+            {"id": "p-opinion", "type": "word", "text": "In my opinion", "zh": "在我看来", "emoji": "💭", "difficulty": 4, "skills": ["vocabulary"]},
+            {"id": "p-agree", "type": "word", "text": "I agree.", "zh": "我同意。", "emoji": "🤝", "difficulty": 2, "skills": ["speaking"]},
+            {"id": "p-disagree", "type": "word", "text": "I disagree.", "zh": "我不同意。", "emoji": "🙅", "difficulty": 3, "skills": ["speaking"]},
+            {"id": "p-reason", "type": "word", "text": "reason", "zh": "理由", "emoji": "🧩", "difficulty": 3, "skills": ["vocabulary"]},
+            {"id": "p-evidence", "type": "word", "text": "evidence", "zh": "证据", "emoji": "🔎", "difficulty": 5, "skills": ["vocabulary"]},
+            {"id": "p-maybe", "type": "word", "text": "Maybe...", "zh": "也许……", "emoji": "🤔", "difficulty": 2, "skills": ["speaking"]},
+            {"id": "p-whatyouthink", "type": "sentence", "text": "What do you think?", "zh": "你怎么想？", "emoji": "💬", "difficulty": 3, "skills": ["speaking"]},
+            {"id": "p-ithink-read", "type": "sentence", "text": "I think reading is better than gaming, because stories help me imagine.", "zh": "我觉得阅读比打游戏好，因为故事能让我想象。", "emoji": "📚", "difficulty": 5, "skills": ["speaking", "reading"]},
+            {"id": "p-because-exciting", "type": "sentence", "text": "I like it because it is exciting.", "zh": "我喜欢它，因为它很刺激。", "emoji": "🎢", "difficulty": 3, "skills": ["speaking", "grammar"]},
+            {"id": "p-different-ok", "type": "sentence", "text": "I see it differently, and that's okay.", "zh": "我的看法不一样，这没关系。", "emoji": "🌗", "difficulty": 5, "skills": ["speaking"]},
+            {"id": "p-example", "type": "sentence", "text": "Can you give me an example?", "zh": "你能举个例子吗？", "emoji": "📌", "difficulty": 3, "skills": ["speaking"]},
+            {"id": "p-changed-mind", "type": "sentence", "text": "You changed my mind.", "zh": "你说服我了。", "emoji": "🔄", "difficulty": 4, "skills": ["speaking"]}
+          ]
+        },
+        {
+          "id": "u15-digital",
+          "title": "Smart Online",
+          "title_zh": "聪明上网",
+          "theme": "digital",
+          "can_do": "I can stay safe and kind online.",
+          "can_do_zh": "我知道怎样安全、友善地上网。",
+          "items": [
+            {"id": "p-password", "type": "word", "text": "password", "zh": "密码", "emoji": "🔑", "difficulty": 3, "skills": ["vocabulary"]},
+            {"id": "p-private-info", "type": "word", "text": "private", "zh": "私人的", "emoji": "🔒", "difficulty": 3, "skills": ["vocabulary"]},
+            {"id": "p-stranger", "type": "word", "text": "stranger", "zh": "陌生人", "emoji": "👤", "difficulty": 3, "skills": ["vocabulary"]},
+            {"id": "p-screenshot", "type": "word", "text": "screenshot", "zh": "截图", "emoji": "📸", "difficulty": 4, "skills": ["vocabulary"]},
+            {"id": "p-screentime", "type": "word", "text": "screen time", "zh": "屏幕时间", "emoji": "⏱️", "difficulty": 4, "skills": ["vocabulary"]},
+            {"id": "p-balance", "type": "word", "text": "balance", "zh": "平衡", "emoji": "⚖️", "difficulty": 4, "skills": ["vocabulary"]},
+            {"id": "p-askgrownup", "type": "sentence", "text": "Ask a grown-up before you share a photo.", "zh": "发照片前先问大人。", "emoji": "🧑‍🤝‍🧑", "difficulty": 4, "skills": ["reading"]},
+            {"id": "p-keep-private", "type": "sentence", "text": "Keep your address and school private.", "zh": "不要公开你的住址和学校。", "emoji": "🏠", "difficulty": 4, "skills": ["reading"]},
+            {"id": "p-telladult", "type": "sentence", "text": "If someone scares you online, tell an adult.", "zh": "如果有人在网上吓唬你，告诉大人。", "emoji": "🛡️", "difficulty": 4, "skills": ["reading"]},
+            {"id": "p-nottrue", "type": "sentence", "text": "Not everything online is true.", "zh": "网上的东西不都是真的。", "emoji": "🧐", "difficulty": 4, "skills": ["reading"]},
+            {"id": "p-bekind", "type": "sentence", "text": "Be kind online, just like in real life.", "zh": "在网上也要像现实中一样友善。", "emoji": "💛", "difficulty": 3, "skills": ["speaking"]},
+            {"id": "p-takebreak", "type": "sentence", "text": "Take a break and move your body.", "zh": "休息一下，动一动身体。", "emoji": "🤸", "difficulty": 3, "skills": ["listening"]}
           ]
         }
       ]

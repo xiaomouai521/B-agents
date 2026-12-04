@@ -231,3 +231,98 @@ def lesson_plan(item_list: list[Item], level: Level) -> list[dict]:
             "minutes": 3 if phase in ("connect", "reflect") else max(2, round((10 if age < 6 else 15 if age < 9 else 20) / 6)),
         })
     return plan
+
+
+# ---------------------------------------------------------------- 复习三段式
+
+REVIEW_STAGES = {
+    "recognize": ("重认", "先把声音和意思重新连起来，降低紧张感"),
+    "recall": ("回忆", "不看选项，从记忆里把它取出来"),
+    "produce": ("造句", "把它放进一句完整的话里，才算真的会用"),
+}
+
+
+def example_sentence(item: Item) -> str:
+    """为词条找一句真实语境例句：优先同单元里包含该词的句子。"""
+    unit = get_curriculum().units.get(item.unit_id)
+    token = item.answer.lower().strip(".,!?")
+    if unit:
+        for sib in unit.items:
+            if sib.type in ("sentence", "dialogue") and token and token in sib.answer.lower():
+                return sib.answer
+    if item.type in ("sentence", "dialogue"):
+        return item.answer
+    return f"I can say '{item.answer}'."
+
+
+def build_review_steps(items: list[Item], level: Level, produce_limit: int = 2) -> list[dict]:
+    """复习课三段式：重认 → 回忆 → 造句。
+
+    为什么按阶段分组而不是逐词三连：
+    - 每个阶段内部是同一种认知操作（识别 / 提取 / 产出），切换成本更低；
+    - 孩子体验到的坡度是「越做越难但越做越会」，而不是同一个词机械重复三遍。
+    """
+    age = (level.age_min + level.age_max) / 2
+    recall_mode = "type" if age >= 6 else "speak"
+    steps: list[dict] = []
+
+    for item in items:
+        steps.append({
+            "step_id": f"{item.id}:recognize",
+            "item_id": item.id,
+            "stage": "recognize",
+            "stage_title": REVIEW_STAGES["recognize"][0],
+            "stage_why": REVIEW_STAGES["recognize"][1],
+            "instruction": "听一听，选出你听到的",
+            "mode": "choice",
+            "emoji": item.emoji,
+            "text": item.text,
+            "zh": item.zh,
+            "prompt": None,
+            "options": build_options(item, get_curriculum()),
+            "example": None,
+        })
+
+    for item in items:
+        steps.append({
+            "step_id": f"{item.id}:recall",
+            "item_id": item.id,
+            "stage": "recall",
+            "stage_title": REVIEW_STAGES["recall"][0],
+            "stage_why": REVIEW_STAGES["recall"][1],
+            "instruction": "不看选项，写出它" if recall_mode == "type" else "不看选项，说出它",
+            "mode": recall_mode,
+            "emoji": item.emoji,
+            "text": item.text,
+            "zh": item.zh,
+            "prompt": f"中文意思：{item.zh}",
+            "options": [],
+            "example": None,
+        })
+
+    for item in items[:produce_limit]:
+        steps.append({
+            "step_id": f"{item.id}:produce",
+            "item_id": item.id,
+            "stage": "produce",
+            "stage_title": REVIEW_STAGES["produce"][0],
+            "stage_why": REVIEW_STAGES["produce"][1],
+            "instruction": "用这个词说一句完整的话（至少 3 个词）",
+            "mode": "speak",
+            "emoji": item.emoji,
+            "text": item.text,
+            "zh": item.zh,
+            "prompt": f"想一想：{item.zh} 可以怎么用？",
+            "options": [],
+            "scaffold": example_sentence(item),
+        })
+
+    return steps
+
+
+def review_plan() -> list[dict]:
+    return [
+        {"phase": "recognize", "title": "先认出来", "why": REVIEW_STAGES["recognize"][1], "items": [], "minutes": 1},
+        {"phase": "recall", "title": "回忆一下", "why": REVIEW_STAGES["recall"][1], "items": [], "minutes": 2},
+        {"phase": "produce", "title": "用它说一句", "why": REVIEW_STAGES["produce"][1], "items": [], "minutes": 2},
+    ]

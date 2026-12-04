@@ -34,6 +34,12 @@ class Settings:
     llm_model: str = os.getenv("STARSPROUT_LLM_MODEL", "gpt-4o-mini")
     llm_timeout: float = float(os.getenv("STARSPROUT_LLM_TIMEOUT", "20"))
 
+    # 发音评测：配置 Azure Speech 后启用音素级评测，否则使用文本级
+    azure_speech_key: str = os.getenv("STARSPROUT_AZURE_SPEECH_KEY", "")
+    azure_speech_region: str = os.getenv("STARSPROUT_AZURE_SPEECH_REGION", "")
+    pronounce_timeout: float = float(os.getenv("STARSPROUT_PRONOUNCE_TIMEOUT", "15"))
+    max_pronounce_bytes: int = int(os.getenv("STARSPROUT_MAX_PRONOUNCE_BYTES", str(2_000_000)))
+
     # 产品护栏
     max_daily_minutes: int = int(os.getenv("STARSPROUT_MAX_DAILY_MINUTES", "30"))
     free_chat_turns_per_day: int = int(os.getenv("STARSPROUT_FREE_CHAT_TURNS", "20"))

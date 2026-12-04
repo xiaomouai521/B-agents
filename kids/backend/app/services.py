@@ -19,7 +19,16 @@ from fastapi import HTTPException
 from . import gamification as g
 from . import tutor
 from .config import settings
-from .curriculum import Item, build_options, get_curriculum, lesson_plan, pick_items
+from .curriculum import (
+    Item,
+    build_options,
+    build_review_steps,
+    example_sentence,
+    get_curriculum,
+    lesson_plan,
+    pick_items,
+    review_plan,
+)
 from .db import q, q1, tx
 from .security import pin_hash, verify_pin
 from .srs import Card, grade_from_answer, priority, review
@@ -338,14 +347,18 @@ def build_lesson(child_id: str, kind: str = "lesson") -> dict:
     minutes = child["daily_goal"]
     count = 5 if minutes <= 8 else 8 if minutes <= 15 else 10
     review_fallback = False
+    level = cur.level(child["level_id"])
+    steps: list[dict] = []
 
     if kind == "review":
         # 复习课只练「到期」与「薄弱」项：不掺新内容，避免打乱记忆节奏
         ids = due + [w for w in weak if w not in due]
         picked = [cur.item(i) for i in ids]
-        items = [i for i in picked if i][:6]
+        items = [i for i in picked if i][:3]
         if items:
+            items.sort(key=lambda i: (abs(i.difficulty - max(1, target)) > 1, i.difficulty))
             count = len(items)
+            steps = build_review_steps(items, level)
         else:
             # 没有到期项时退回常规课，并显式告诉客户端（而不是假装在复习）
             review_fallback = True
@@ -353,9 +366,9 @@ def build_lesson(child_id: str, kind: str = "lesson") -> dict:
     else:
         items = pick_items(cur, child["level_id"], weak, due, count)
     # 难度对齐：把最接近目标难度的题排前面，形成「热身 → 主练」的坡度
-    items.sort(key=lambda i: (abs(i.difficulty - max(1, target)) > 1, i.difficulty))
-    level = cur.level(child["level_id"])
-    plan = lesson_plan(items, level)
+    if not steps:
+        items.sort(key=lambda i: (abs(i.difficulty - max(1, target)) > 1, i.difficulty))
+    plan = review_plan() if steps else lesson_plan(items, level)
     return {
         "child_id": child_id,
         "level": {"id": level.id, "name": level.name, "cefr": level.cefr, "accent": level.accent},
@@ -367,6 +380,7 @@ def build_lesson(child_id: str, kind: str = "lesson") -> dict:
         "review_count": len(due),
         "kind": kind,
         "review_fallback": review_fallback,
+        "steps": steps,
     }
 
 
@@ -402,6 +416,33 @@ def _correctness(item: Item, response: str, mode: str) -> tuple[bool, dict]:
     return False, {}
 
 
+def _tokens(text: str) -> list[str]:
+    return re.sub(r"[^a-z0-9' ]", " ", text.lower().replace("’", "'")).split()
+
+
+def _production_correct(item: Item, response: str) -> tuple[bool, dict]:
+    """造句阶段用「宽容判定」：目标是敢产出，不是背标准答案。
+
+    规则：句子里出现目标词（允许 apples/apple 这类词形变化），并且至少 3 个词。
+    """
+    toks = _tokens(response)
+    target = _tokens(item.answer)
+    if not toks or not target:
+        return False, {"production": True, "has_target": False, "needs_full_sentence": True}
+    key = target[0]
+    stem = key[:4]
+    hit = any(
+        t == key or (len(t) >= 4 and len(key) >= 4 and (t.startswith(stem) or key.startswith(t[:4])))
+        for t in toks
+    )
+    long_enough = len(toks) >= 3
+    return (hit and long_enough), {
+        "production": True,
+        "has_target": hit,
+        "needs_full_sentence": not long_enough,
+    }
+
+
 def answer(
     child_id: str,
     session_id: str,
@@ -410,10 +451,9 @@ def answer(
     mode: str = "choice",
     latency_ms: int | None = None,
     hint_used: bool = False,
+    step_id: str | None = None,
+    client_event_id: str | None = None,
 ) -> dict:
-    item = cur.item(item_id)
-    if not item:
-        raise HTTPException(status_code=404, detail="题目不存在")
     with tx() as conn:
         sess = q1(conn, "SELECT * FROM sessions WHERE id=? AND child_id=?", (session_id, child_id))
         if not sess:
@@ -422,23 +462,75 @@ def answer(
             raise HTTPException(status_code=409, detail="本节已结束")
 
         plan = json.loads(sess["plan_json"])
-        allowed = {i.get("id") for i in plan.get("items", []) if isinstance(i, dict)}
-        if allowed and item_id not in allowed:
-            raise HTTPException(status_code=400, detail="这道题不在本节的学习计划里")
+        step = None
+        stage = "practice"
+        if step_id:
+            step = next((x for x in (plan.get("steps") or []) if x.get("step_id") == step_id), None)
+            if not step:
+                raise HTTPException(status_code=400, detail="这个复习步骤不在本节里")
+            item_id = step.get("item_id") or item_id
+            stage = step.get("stage") or "practice"
+            mode = step.get("mode") or mode
+        else:
+            allowed = {i.get("id") for i in plan.get("items", []) if isinstance(i, dict)}
+            if allowed and item_id not in allowed:
+                raise HTTPException(status_code=400, detail="这道题不在本节的学习计划里")
 
-        prior = q1(
-            conn,
-            "SELECT COUNT(*) AS n FROM practice_events WHERE child_id=? AND session_id=? AND item_id=?",
-            (child_id, session_id, item_id),
-        )
+        item = cur.item(item_id)
+        if not item:
+            raise HTTPException(status_code=404, detail="题目不存在")
+
+        state = _state_row(conn, child_id)
+
+        # 幂等：离线补传会重放同一条事件，绝不能重复计分
+        if client_event_id:
+            dup = q1(
+                conn,
+                "SELECT * FROM practice_events WHERE session_id=? AND client_event_id=?",
+                (session_id, client_event_id),
+            )
+            if dup:
+                return {
+                    "correct": bool(dup["correct"]),
+                    "expected": item.answer,
+                    "zh": item.zh,
+                    "emoji": item.emoji,
+                    "xp": 0,
+                    "replayed": True,
+                    "stage": stage,
+                    "message": "这条记录已经保存过了",
+                    "growth_tip": "离线时做的题会在联网后自动同步，不会丢。",
+                    "level": g.level_for_xp(state["xp"]),
+                }
+
+        # 次数上限按「步骤」计算：同一个词在重认/回忆/造句里各算一次机会
+        if step_id:
+            prior = q1(
+                conn,
+                "SELECT COUNT(*) AS n FROM practice_events WHERE session_id=? AND step_id=?",
+                (session_id, step_id),
+            )
+        else:
+            prior = q1(
+                conn,
+                "SELECT COUNT(*) AS n FROM practice_events WHERE child_id=? AND session_id=? AND item_id=?",
+                (child_id, session_id, item_id),
+            )
         attempts = prior["n"] if prior else 0
         if attempts >= settings.max_attempts_per_item:
             raise HTTPException(status_code=409, detail="这道题这节课已经练过啦，下一节再见")
         first_try = attempts == 0
 
-        correct, extra = _correctness(item, response, mode)
+        if stage == "produce":
+            correct, extra = _production_correct(item, response)
+            skill = "speaking"
+        else:
+            correct, extra = _correctness(item, response, mode)
+            skill = "speaking" if mode == "speak" else (item.skills[0] if item.skills else "vocabulary")
+
         grade = grade_from_answer(correct, latency_ms, hint_used)
-        skill = "speaking" if mode == "speak" else (item.skills[0] if item.skills else "vocabulary")
+        if stage == "produce" and not correct and extra.get("has_target"):
+            grade = max(grade, 1)  # 说出了目标词但句子不完整：给部分肯定，不打击
 
         card_row = q1(conn, "SELECT * FROM item_state WHERE child_id=? AND item_id=?", (child_id, item_id))
         card = Card(
@@ -448,37 +540,60 @@ def answer(
             lapses=card_row["lapses"] if card_row else 0,
             due_at=card_row["due_at"] if card_row else None,
         )
-        new_card = review(card, grade)
-        conn.execute(
-            "INSERT INTO item_state(child_id,item_id,stability,difficulty,reps,lapses,due_at,last_grade,updated_at)"
-            " VALUES (?,?,?,?,?,?,?,?,?)"
-            " ON CONFLICT(child_id,item_id) DO UPDATE SET stability=excluded.stability,"
-            " difficulty=excluded.difficulty, reps=excluded.reps, lapses=excluded.lapses,"
-            " due_at=excluded.due_at, last_grade=excluded.last_grade, updated_at=excluded.updated_at",
-            (child_id, item_id, new_card.stability, new_card.difficulty, new_card.reps,
-             new_card.lapses, new_card.due_at, grade, now()),
-        )
+
+        # 记忆排程只由「回忆」或常规练习推进：
+        # 重认是热身，造句是迁移练习，两者都记事件、都给 XP，但不重复抬高稳定度。
+        if stage in ("recognize", "produce"):
+            new_card = None
+        else:
+            new_card = review(card, grade)
+            conn.execute(
+                "INSERT INTO item_state(child_id,item_id,stability,difficulty,reps,lapses,due_at,last_grade,updated_at)"
+                " VALUES (?,?,?,?,?,?,?,?,?)"
+                " ON CONFLICT(child_id,item_id) DO UPDATE SET stability=excluded.stability,"
+                " difficulty=excluded.difficulty, reps=excluded.reps, lapses=excluded.lapses,"
+                " due_at=excluded.due_at, last_grade=excluded.last_grade, updated_at=excluded.updated_at",
+                (child_id, item_id, new_card.stability, new_card.difficulty, new_card.reps,
+                 new_card.lapses, new_card.due_at, grade, now()),
+            )
 
         gain = g.xp_for(g.AnswerOutcome(correct, latency_ms, hint_used, item.difficulty, skill), first_try)
         coins = g.coins_for(gain)
-        st = _state_row(conn, child_id)
         conn.execute(
             "UPDATE child_state SET xp=xp+?, coins=coins+?, garden_points=garden_points+?,"
             " last_active_date=?, updated_at=? WHERE child_id=?",
             (gain, coins, g.garden_points_for(gain), today().isoformat(), now(), child_id),
         )
         conn.execute(
-            "INSERT INTO practice_events(child_id,session_id,item_id,skill,correct,grade,latency_ms,hint_used,is_review,created_at)"
-            " VALUES (?,?,?,?,?,?,?,?,?,?)",
-            (child_id, session_id, item_id, skill, int(correct), grade, latency_ms,
-             int(hint_used), int(not card.is_new), now()),
+            "INSERT INTO practice_events(child_id,session_id,item_id,skill,correct,grade,latency_ms,"
+            "hint_used,is_review,step_id,client_event_id,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            (child_id, session_id, item_id, skill, int(correct), grade, latency_ms, int(hint_used),
+             int(stage != "practice" or not card.is_new), step_id, client_event_id, now()),
         )
         conn.execute(
             "UPDATE sessions SET answered=answered+1, correct=correct+?, xp=xp+? WHERE id=?",
             (int(correct), gain, session_id),
         )
-        new_xp = st["xp"] + gain
+        new_xp = state["xp"] + gain
         new_badges = _award_badges(conn, child_id)
+
+    if stage == "produce":
+        if correct:
+            message = "完整句子！这就是把「认识的词」变成「会用的词」。"
+        elif extra.get("has_target"):
+            message = f"目标词用对了，再补成完整句子试试，比如：{example_sentence(item)}"
+        else:
+            message = f"先用这个词造一个短句，比如：{example_sentence(item)}"
+    elif stage == "recall":
+        message = "能从记忆里取出来，才叫真的会。" if correct else "差一点点，看清正确说法，再闭眼想一遍。"
+    elif stage == "recognize":
+        message = "认出来了，接下来不看选项再试一次。" if correct else "没关系，先听一遍，再选一次。"
+    else:
+        message = (
+            "Exactly! 说得很好。" if correct and not extra.get("near_miss")
+            else "差一点点，这样说是对的：" if correct
+            else "还没关系，先听一遍，再跟着说。"
+        )
 
     feedback = {
         "correct": correct,
@@ -486,12 +601,10 @@ def answer(
         "zh": item.zh,
         "emoji": item.emoji,
         "xp": gain,
+        "stage": stage,
+        "replayed": False,
         "level": g.level_for_xp(new_xp),
-        "message": (
-            "Exactly! 说得很好。" if correct and not extra.get("near_miss")
-            else "差一点点，这样说是对的：" if correct
-            else "还没关系，先听一遍，再跟着说。"
-        ),
+        "message": message,
         "growth_tip": (
             "你刚才是「想出来」的，不是猜的——这叫检索练习，最能让记忆变牢。"
             if correct else "错误会让大脑标记这个词，下次更容易记住。"
@@ -499,6 +612,8 @@ def answer(
         "new_badges": new_badges,
         **extra,
     }
+    if stage == "produce":
+        feedback["example"] = example_sentence(item)
     if mode != "speak":
         feedback["audio_text"] = item.answer
     return feedback

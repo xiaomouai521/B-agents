@@ -269,3 +269,290 @@ def test_rate_limiter_isolates_keys_and_retries():
     assert err.value.headers["Retry-After"]
     ratelimit.check("b", 3, 60, enabled=True)  # 其他 key 不受影响
     ratelimit.check("a", 3, 60, enabled=False)  # 关闭时放行
+
+
+# ---------------------------------------------------------------- 复习三段式 + 幂等重放
+from app.curriculum import build_review_steps
+from app.db import q1, tx
+
+
+def _make_due(child_id: str, item_ids: list[str]) -> None:
+    with tx() as conn:
+        for iid in item_ids:
+            conn.execute(
+                "INSERT INTO item_state(child_id,item_id,stability,difficulty,reps,lapses,due_at,last_grade,updated_at)"
+                " VALUES (?,?,?,?,?,?,?,?,datetime('now'))"
+                " ON CONFLICT(child_id,item_id) DO UPDATE SET due_at=excluded.due_at, reps=2",
+                (child_id, iid, 1.0, 5.0, 2, 0, "2020-01-01T00:00:00+00:00", 2),
+            )
+
+
+def _reps(child_id: str, item_id: str) -> int:
+    with tx() as conn:
+        row = q1(conn, "SELECT reps FROM item_state WHERE child_id=? AND item_id=?", (child_id, item_id))
+    return row["reps"] if row else 0
+
+
+def test_review_steps_structure():
+    from app.curriculum import get_curriculum
+    level = get_curriculum().level("explorer")
+    items = level.all_items()[:3]
+    steps = build_review_steps(items, level)
+    assert [s["stage"] for s in steps].count("recognize") == 3
+    assert [s["stage"] for s in steps].count("recall") == 3
+    assert [s["stage"] for s in steps].count("produce") == 2
+    # 回忆与造句不能把答案塞进下发数据里
+    assert all("answer" not in s for s in steps if s["stage"] == "recall")
+    assert all(s["scaffold"] for s in steps if s["stage"] == "produce")
+    assert steps[0]["step_id"].endswith(":recognize")
+
+
+def test_review_session_exposes_three_stages(client, child):
+    _make_due(child["id"], ["e-apple", "e-banana", "e-milk"])
+    lesson = client.post("/api/v1/lesson/start", headers=auth(child["token"]),
+                         json={"kind": "review"}).json()
+    assert lesson["review_fallback"] is False
+    stages = {s["stage"] for s in lesson["steps"]}
+    assert stages == {"recognize", "recall", "produce"}
+    assert [p["phase"] for p in lesson["plan"]] == ["recognize", "recall", "produce"]
+
+
+def test_recognize_is_warmup_and_recall_advances_srs(client, child):
+    _make_due(child["id"], ["e-apple"])
+    h = auth(child["token"])
+    lesson = client.post("/api/v1/lesson/start", headers=h, json={"kind": "review"}).json()
+    rec = next(s for s in lesson["steps"] if s["stage"] == "recognize")
+    before = _reps(child["id"], rec["item_id"])
+
+    r1 = client.post(f"/api/v1/lesson/{lesson['session_id']}/answer", headers=h,
+                     json={"item_id": rec["item_id"], "step_id": rec["step_id"],
+                           "response": "apple", "mode": "choice"}).json()
+    assert r1["correct"] is True and r1["stage"] == "recognize"
+    assert _reps(child["id"], rec["item_id"]) == before, "重认只是热身，不应推进记忆排程"
+
+    rc = next(s for s in lesson["steps"] if s["stage"] == "recall" and s["item_id"] == rec["item_id"])
+    r2 = client.post(f"/api/v1/lesson/{lesson['session_id']}/answer", headers=h,
+                     json={"item_id": rc["item_id"], "step_id": rc["step_id"],
+                           "response": "apple", "mode": rc["mode"]}).json()
+    assert r2["correct"] is True and r2["stage"] == "recall"
+    assert _reps(child["id"], rec["item_id"]) > before, "回忆成功应推进记忆排程"
+
+
+def test_produce_is_lenient_but_not_free(client, child):
+    _make_due(child["id"], ["e-apple", "e-banana", "e-milk"])
+    h = auth(child["token"])
+    lesson = client.post("/api/v1/lesson/start", headers=h, json={"kind": "review"}).json()
+    prod = next(s for s in lesson["steps"] if s["stage"] == "produce")
+
+    good = client.post(f"/api/v1/lesson/{lesson['session_id']}/answer", headers=h,
+                       json={"item_id": prod["item_id"], "step_id": prod["step_id"],
+                             "response": "I like apples very much.", "mode": "speak"}).json()
+    assert good["correct"] is True and good["production"] is True
+
+    short = client.post(f"/api/v1/lesson/{lesson['session_id']}/answer", headers=h,
+                        json={"item_id": prod["item_id"], "step_id": prod["step_id"],
+                              "response": "apple", "mode": "speak"}).json()
+    assert short["correct"] is False and short["needs_full_sentence"] is True
+    assert short["example"], "造句失败时应给可模仿的例句"
+
+
+def test_step_outside_session_rejected(client, child):
+    _make_due(child["id"], ["e-apple"])
+    h = auth(child["token"])
+    lesson = client.post("/api/v1/lesson/start", headers=h, json={"kind": "review"}).json()
+    r = client.post(f"/api/v1/lesson/{lesson['session_id']}/answer", headers=h,
+                    json={"item_id": "e-apple", "step_id": "e-apple:produce-typo",
+                          "response": "x", "mode": "speak"})
+    assert r.status_code == 400
+
+
+def test_idempotent_replay_does_not_double_count(client, child):
+    _make_due(child["id"], ["e-apple"])
+    h = auth(child["token"])
+    lesson = client.post("/api/v1/lesson/start", headers=h, json={"kind": "review"}).json()
+    rec = next(s for s in lesson["steps"] if s["stage"] == "recognize")
+    payload = {"item_id": rec["item_id"], "step_id": rec["step_id"], "response": "apple",
+               "mode": "choice", "client_event_id": "offline-abc-123"}
+
+    first = client.post(f"/api/v1/lesson/{lesson['session_id']}/answer", headers=h, json=payload).json()
+    me_before = client.get("/api/v1/me", headers=h).json()["progress"]["xp"]
+    second = client.post(f"/api/v1/lesson/{lesson['session_id']}/answer", headers=h, json=payload).json()
+    me_after = client.get("/api/v1/me", headers=h).json()["progress"]["xp"]
+
+    assert first["replayed"] is False and second["replayed"] is True
+    assert second["xp"] == 0
+    assert me_after == me_before, "重放不能重复加 XP"
+    assert second["expected"] == "apple"
+
+
+# ---------------------------------------------------------------- 音素级发音评测
+import asyncio
+import base64
+
+from app import pronunciation
+
+
+def _azure_payload():
+    return {
+        "RecognitionStatus": "Success",
+        "NBest": [{
+            "Display": "thank you",
+            "PronunciationAssessment": {
+                "AccuracyScore": 78.4, "FluencyScore": 81.2,
+                "CompletenessScore": 100, "PronScore": 79.6,
+            },
+            "Words": [
+                {"Word": "thank", "PronunciationAssessment": {"AccuracyScore": 61.0, "ErrorType": "Mispronunciation"},
+                 "Phonemes": [
+                     {"Phoneme": "TH", "PronunciationAssessment": {"AccuracyScore": 32.0}},
+                     {"Phoneme": "AE", "PronunciationAssessment": {"AccuracyScore": 74.0}},
+                     {"Phoneme": "NG", "PronunciationAssessment": {"AccuracyScore": 91.0}},
+                     {"Phoneme": "K", "PronunciationAssessment": {"AccuracyScore": 88.0}},
+                 ]},
+                {"Word": "you", "PronunciationAssessment": {"AccuracyScore": 97.0, "ErrorType": "None"},
+                 "Phonemes": [{"Phoneme": "IY", "PronunciationAssessment": {"AccuracyScore": 96.0}}]},
+            ],
+        }],
+    }
+
+
+def test_parse_azure_maps_phonemes_and_tips():
+    out = pronunciation.parse_azure(_azure_payload(), "Thank you")
+    assert out["provider"] == "azure"
+    assert out["score"] == 80
+    assert out["accuracy"] == 78.4 and out["completeness"] == 100
+    assert out["phonemes"][0]["phoneme"] == "TH" and out["phonemes"][0]["score"] == 32
+    assert any("舌尖" in tip for tip in out["tips"]), "TH 低分应给出舌位提示"
+
+
+def test_score_audio_uses_injected_transport():
+    async def fake_post(url, headers, audio):
+        assert "Pronunciation-Assessment" in headers
+        assert headers["Ocp-Apim-Subscription-Key"] == "k"
+        return _azure_payload()
+
+    from types import SimpleNamespace
+    original = pronunciation.settings
+    pronunciation.settings = SimpleNamespace(
+        azure_speech_key="k", azure_speech_region="eastasia",
+        pronounce_timeout=5, max_pronounce_bytes=2_000_000,
+    )
+    try:
+        out = asyncio.run(pronunciation.score_audio("Thank you", b"RIFF....", "audio/wav", post=fake_post))
+        assert out["provider"] == "azure" and out["score"] == 80
+    finally:
+        pronunciation.settings = original
+
+
+def test_score_audio_falls_back_for_unsupported_mime():
+    out = asyncio.run(pronunciation.score_audio("Thank you", b"\x1aE\xdf\xa3", "audio/webm", "sank you"))
+    assert out["provider"] == "text"
+    assert out["score"] < 85
+    assert "note" in out and "不支持" in out["note"]
+
+
+def test_pronounce_status_reports_fallback(client):
+    body = client.get("/api/v1/tutor/pronounce/status").json()
+    assert body["provider"] in ("text", "azure")
+    assert body["fallback"] == "text"
+    assert body["provider"] == "text", "测试环境未配置 Azure，应报告文本模式"
+
+
+def test_pronounce_audio_requires_configuration(client, child):
+    r = client.post("/api/v1/tutor/pronounce-audio", headers=auth(child["token"]),
+                    json={"target": "Thank you",
+                          "audio_base64": base64.b64encode(b"RIFF\x00\x00\x00\x00WAVEfmt ").decode(),
+                          "mime": "audio/wav"})
+    assert r.status_code == 503
+    assert "未配置" in r.json()["detail"]
+
+
+def test_pronounce_audio_endpoint_with_configured_provider(client, child, monkeypatch):
+    monkeypatch.setattr(pronunciation, "azure_enabled", lambda: True)
+
+    async def fake_score(target, audio, mime, transcript=""):
+        return pronunciation.parse_azure(_azure_payload(), target)
+
+    monkeypatch.setattr(pronunciation, "score_audio", fake_score)
+    r = client.post("/api/v1/tutor/pronounce-audio", headers=auth(child["token"]),
+                    json={"target": "Thank you",
+                          "audio_base64": base64.b64encode(b"RIFF\x00\x00\x00\x00WAVEfmt ").decode(),
+                          "mime": "audio/wav"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["provider"] == "azure" and body["phonemes"]
+
+
+# ---------------------------------------------------------------- 本轮：step_id 兜底 / 旧库迁移 / A2 扩容
+def test_answer_accepts_step_id_without_item_id(client, child):
+    """H5 只回传 step_id 也要能作答：item_id 由 "<item>:<stage>" 反推。"""
+    _make_due(child["id"], ["e-apple"])
+    h = auth(child["token"])
+    lesson = client.post("/api/v1/lesson/start", headers=h, json={"kind": "review"}).json()
+    rec = next(s for s in lesson["steps"] if s["stage"] == "recognize")
+    r = client.post(
+        f"/api/v1/lesson/{lesson['session_id']}/answer",
+        headers=h,
+        json={"step_id": rec["step_id"], "response": "apple", "mode": "choice"},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["correct"] is True and r.json()["stage"] == "recognize"
+
+
+def test_answer_needs_item_id_or_step_id(client, child):
+    h = auth(child["token"])
+    lesson = client.post("/api/v1/lesson/start", headers=h, json={"kind": "lesson"}).json()
+    r = client.post(
+        f"/api/v1/lesson/{lesson['session_id']}/answer",
+        headers=h,
+        json={"response": "apple", "mode": "choice"},
+    )
+    assert r.status_code == 400
+
+
+def test_legacy_db_gets_new_columns_and_idempotent_index():
+    """旧版本地库没有 step_id / client_event_id，迁移后必须能建唯一索引。"""
+    import sqlite3
+
+    from app.db import _ensure_columns
+
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.execute(
+        "CREATE TABLE practice_events (id TEXT PRIMARY KEY, child_id TEXT NOT NULL,"
+        " session_id TEXT NOT NULL, item_id TEXT NOT NULL, skill TEXT NOT NULL,"
+        " correct INTEGER NOT NULL, grade INTEGER NOT NULL, latency_ms INTEGER,"
+        " hint_used INTEGER NOT NULL DEFAULT 0, is_review INTEGER NOT NULL DEFAULT 0,"
+        " created_at TEXT NOT NULL)"
+    )
+    _ensure_columns(conn, "practice_events", {"step_id": "TEXT", "client_event_id": "TEXT"})
+    cols = {row["name"] for row in conn.execute("PRAGMA table_info(practice_events)")}
+    assert {"step_id", "client_event_id"} <= cols
+    conn.execute(
+        "CREATE UNIQUE INDEX idx_events_idempotent ON practice_events(session_id, client_event_id)"
+        " WHERE client_event_id IS NOT NULL"
+    )
+
+
+def test_pathfinder_covers_a2_expression_and_digital_citizenship():
+    from app.curriculum import get_curriculum
+
+    level = get_curriculum().level("pathfinder")
+    unit_ids = {u.id for u in level.units}
+    assert {"u13-science", "u14-opinion", "u15-digital"} <= unit_ids
+    assert len(level.units) >= 7
+    items = level.all_items()
+    assert len(items) >= 80
+    # 同一级别内不出现重复文本，避免选项互相撞车
+    texts = [i.text for i in items]
+    assert len(texts) == len(set(texts))
+    assert all(u.can_do for u in level.units)
+
+
+def test_srs_tolerates_naive_due_at():
+    """手工导入/旧库的 due_at 可能没有时区，复习不能因此 500。"""
+    from app.srs import Card, review
+
+    card = Card(stability=2.0, difficulty=5.0, reps=2, lapses=0, due_at="2026-01-01T00:00:00")
+    updated = review(card, 3)
+    assert updated.due_at and updated.stability >= card.stability

@@ -115,14 +115,16 @@ kids/
 | POST | `/children/{id}/select` | 家长 | 换取孩子令牌（短时） |
 | GET | `/me` | 孩子 | 今日状态聚合（含任务、徽章、花园） |
 | GET | `/lesson/next` | 孩子 | 预览下一节 |
-| POST | `/lesson/start` | 孩子 | 生成课节（`{"kind":"lesson"\|"review"}`；返回 session_id + items + plan + review_fallback） |
-| POST | `/lesson/{sid}/answer` | 孩子 | 作答并返回反馈（含 SRS 更新） |
+| POST | `/lesson/start` | 孩子 | 生成课节（`{"kind":"lesson"\|"review"}`；复习课额外返回 `steps[]` 三段式，`plan` 为 recognize/recall/produce） |
+| POST | `/lesson/{sid}/answer` | 孩子 | 作答并返回反馈（含 SRS 更新；支持 `step_id`，可省 `item_id`；`client_event_id` 幂等重放） |
 | POST | `/lesson/{sid}/complete` | 孩子 | 结算：XP、连续、徽章、复盘问题 |
 | GET | `/review` | 孩子 | 到期复习队列（按遗忘风险排序） |
 | POST | `/tutor/chat` | 孩子 | AI 导师（在线优先，失败回落离线） |
 | POST | `/tutor/story` | 孩子 | 个性化故事 |
 | GET | `/tutor/daily-card` | 孩子 | 每日一句 + 家长动作 |
-| POST | `/tutor/pronounce` | 孩子 | 文本级发音评分与提示 |
+| POST | `/tutor/pronounce` | 孩子 | 文本级发音评分与提示（离线可用） |
+| GET | `/tutor/pronounce/status` | 公开 | 评测能力探测：`{provider, phoneme_level, accepted_mime, fallback}` |
+| POST | `/tutor/pronounce-audio` | 孩子 | 音素级评测（需 Azure 密钥；否则 503；返回音素、词级分数与 tips） |
 | POST | `/habits/intention` | 孩子 | 保存「如果…那么…」计划 |
 | GET | `/parent/overview` | 家长 | 所有孩子的今日/本周/薄弱项 |
 | GET | `/parent/report/{child_id}` | 家长 | 周报（亮点/观察/家庭活动） |

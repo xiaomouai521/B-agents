@@ -55,9 +55,29 @@ export type Item = {
   options?: string[];
 };
 
+/** 复习课的三段式步骤：重认 → 回忆 → 造句 */
+export type Step = {
+  step_id: string;
+  item_id: string;
+  stage: "recognize" | "recall" | "produce" | "practice";
+  stage_title?: string | null;
+  stage_why?: string | null;
+  instruction: string;
+  mode: "choice" | "type" | "speak";
+  emoji: string;
+  text: string;
+  zh: string;
+  prompt?: string | null;
+  options?: string[];
+  /** 仅 produce 阶段下发，默认折叠 */
+  scaffold?: string | null;
+};
+
 export type Lesson = {
   session_id: string;
   items: Item[];
+  /** 复习课才有；常规课为空数组 */
+  steps?: Step[];
   plan: { phase: string; title: string; why: string; minutes: number }[];
   estimated_minutes: number;
   level: { id: string; cefr: string; accent: string };
@@ -66,8 +86,35 @@ export type Lesson = {
   review_fallback?: boolean;
 };
 
+export type PronounceStatus = {
+  provider: "text" | "azure";
+  phoneme_level: boolean;
+  accepted_mime: string[];
+  fallback: "text";
+};
+
+export type PhonemeScore = { phoneme: string; score: number };
+
+export type AudioFeedback = {
+  score: number;
+  level: string;
+  message: string;
+  accuracy?: number;
+  fluency?: number;
+  completeness?: number;
+  prosody?: number;
+  word_scores?: { word: string; score: number }[];
+  phonemes?: PhonemeScore[];
+  tips: string[];
+  transcript: string;
+  provider: "azure" | "text";
+};
+
 export type AnswerFeedback = {
   correct: boolean;
+  /** 同一个 client_event_id 重放时为 true，XP 不会重复发放 */
+  replayed?: boolean;
+  stage?: string;
   expected: string;
   zh: string;
   xp: number;
@@ -136,8 +183,16 @@ export const api = {
     }),
   me: () => request<Me>("/me"),
   startLesson: (kind: "lesson" | "review" = "lesson") => request<Lesson>("/lesson/start", { method: "POST", body: { kind } }),
-  answer: (sessionId: string, body: { item_id: string; response: string; mode: string; latency_ms?: number }) =>
-    request<AnswerFeedback>(`/lesson/${sessionId}/answer`, { method: "POST", body }),
+  answer: (
+    sessionId: string,
+    body: { item_id?: string; step_id?: string; response: string; mode: string; latency_ms?: number; client_event_id?: string }
+  ) => request<AnswerFeedback>(`/lesson/${sessionId}/answer`, { method: "POST", body }),
+  pronounceStatus: () => request<PronounceStatus>("/tutor/pronounce/status"),
+  /** 音频需转 base64（wav/ogg），未配置 Azure 时服务端返回 503，客户端应回落文本评测 */
+  pronounceAudio: (target: string, audioBase64: string, mime = "audio/wav") =>
+    request<AudioFeedback>("/tutor/pronounce-audio", { method: "POST", body: { target, audio_base64: audioBase64, mime } }),
+  pronounceText: (target: string, transcript: string) =>
+    request<AudioFeedback>("/tutor/pronounce", { method: "POST", body: { target, transcript } }),
   complete: (sessionId: string, minutes: number) => request<any>(`/lesson/${sessionId}/complete`, { method: "POST", body: { minutes } }),
   chat: (message: string) => request<{ reply: string; reply_zh: string; target_words: string[]; question: string; source: string }>("/tutor/chat", { method: "POST", body: { message } }),
   story: (theme: string) => request<{ text: string; followups: string[] }>("/tutor/story", { method: "POST", body: { theme } }),

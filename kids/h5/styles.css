@@ -159,6 +159,14 @@ button { font-family: inherit; }
 .phase-label { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-weight: 700; margin: 14px 0 4px; }
 .phase-why { font-size: 12.5px; color: var(--muted); line-height: 1.55; }
 
+.stage-chip {
+  display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
+  margin: 10px 0 0; padding: 10px 14px;
+  background: var(--sun-soft); border: 1px solid #f3e0b4; border-radius: 14px;
+}
+.stage-chip b { font-size: 13px; color: var(--ink); }
+.stage-chip span { font-size: 11.5px; color: var(--muted); line-height: 1.5; }
+
 .qcard {
   margin-top: 16px; background: #fff; border: 1px solid var(--line); border-radius: 30px;
   padding: 26px 20px 22px; text-align: center; box-shadow: var(--shadow);

@@ -84,6 +84,9 @@ def review(card: Card, grade: int, now: datetime | None = None) -> Card:
             if card.due_at:
                 try:
                     due = datetime.fromisoformat(card.due_at)
+                    # 旧库/手工导入的时间可能没有时区，统一按 UTC 处理，避免 aware-naive 相减报错
+                    if due.tzinfo is None:
+                        due = due.replace(tzinfo=now.tzinfo or timezone.utc)
                     elapsed = max(0.0, (now - due).total_seconds() / 86400)
                 except ValueError:
                     elapsed = 0.0

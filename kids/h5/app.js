@@ -34,14 +34,22 @@ function esc(str = "") {
 
 async function api(path, { method = "GET", body, token } = {}) {
   const useToken = token ?? (store.role === "parent" ? store.parentToken : store.token);
-  const res = await fetch(API + path, {
-    method,
-    headers: {
-      "Content-Type": "application/json",
-      ...(useToken ? { Authorization: `Bearer ${useToken}` } : {}),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  let res;
+  try {
+    res = await fetch(API + path, {
+      method,
+      headers: {
+        "Content-Type": "application/json",
+        ...(useToken ? { Authorization: `Bearer ${useToken}` } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch (_) {
+    // 网络层失败（断网/代理断开）：交给调用方决定是否进入离线队列
+    const err = new Error("现在没有网络，先记在本机");
+    err.offline = true;
+    throw err;
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     if (res.status === 401) {
@@ -49,7 +57,9 @@ async function api(path, { method = "GET", body, token } = {}) {
       store.role = null;
       saveStore();
     }
-    throw new Error(data.detail || "网络开小差了，再试一次");
+    const err = new Error(data.detail || "网络开小差了，再试一次");
+    err.status = res.status;
+    throw err;
   }
   return data;
 }
@@ -354,20 +364,18 @@ async function startLesson(kind) {
       results: [],
       startedAt: Date.now(),
       itemStart: Date.now(),
-      answered: new Set(),
     };
-    renderLessonItem();
+    // 用 replaceState 而不是改 hash：避免再触发一次路由把音频播两遍
+    if (location.hash !== "#/lesson") history.replaceState(null, "", "#/lesson");
+    renderStep();
   } catch (err) {
     toast(err.message);
     location.hash = "#/today";
   }
 }
 
-function lessonProgress(lesson) {
-  const total = lesson.items.length;
-  return lesson.items
-    .map((_, i) => `<i class="${i < lesson.idx ? "ok" : i === lesson.idx ? "on" : ""}"></i>`)
-    .join("");
+function lessonTotal(lesson) {
+  return lesson.steps?.length ? lesson.steps.length : lesson.items.length;
 }
 
 function modeFor(item, age) {
@@ -376,50 +384,91 @@ function modeFor(item, age) {
   return "choice";
 }
 
-function renderLessonItem() {
-  const lesson = store.lesson;
+/** 统一「步骤」视图：复习课用服务端的 steps，常规课把 item 包成同样的形状。 */
+function currentStep(lesson) {
+  if (lesson.steps?.length) return lesson.steps[lesson.idx] || null;
   const item = lesson.items[lesson.idx];
-  if (!item) return finishLesson();
+  if (!item) return null;
   const age = store.me?.child.age ?? 6;
   const mode = modeFor(item, age);
+  return {
+    step_id: null,
+    item_id: item.id,
+    stage: "practice",
+    stage_title: null,
+    instruction:
+      mode === "speak" ? "听一听，然后大声跟读" : mode === "type" ? "听一听，把它拼出来" : "听一听，选出你听到的",
+    mode,
+    emoji: item.emoji,
+    text: item.text,
+    answer: item.answer,
+    zh: item.zh,
+    options: item.options || [],
+  };
+}
+
+function progressDots(lesson) {
+  const total = lessonTotal(lesson);
+  return Array.from({ length: total })
+    .map((_, i) => `<i class="${i < lesson.idx ? "ok" : i === lesson.idx ? "on" : ""}"></i>`)
+    .join("");
+}
+
+function renderStep() {
+  const lesson = store.lesson;
+  const step = currentStep(lesson);
+  if (!step) return finishLesson();
+
+  const total = lessonTotal(lesson);
   const accent = store.me?.child.level.accent || "en-US";
+  const isReview = lesson.kind === "review";
+  const showsAnswer = step.mode !== "choice" && step.stage !== "recall" && step.stage !== "produce";
 
   app.innerHTML = `
     <div class="lesson-wrap">
       <div class="lesson-head">
         <button class="icon-btn" id="quitLesson" aria-label="退出本节">←</button>
-        <div class="dots">${lessonProgress(lesson)}</div>
-        <span class="pill">${lesson.kind === "review" ? "复习" : "新课"} ${lesson.idx + 1}/${lesson.items.length}</span>
+        <div class="dots">${progressDots(lesson)}</div>
+        <span class="pill">${isReview ? "复习" : "新课"} ${lesson.idx + 1}/${total}</span>
       </div>
 
+      ${step.stage_title ? `<div class="stage-chip"><b>${esc(step.stage_title)}</b><span>${esc(step.stage_why || "")}</span></div>` : ""}
+
       <div class="qcard">
-        <div class="q-emoji">${item.emoji}</div>
-        ${item.type === "phonics"
-          ? `<div class="q-hint" style="font-family:var(--en);letter-spacing:.08em;margin-top:10px">${esc(item.text.split("→")[0])}</div>
-             <div class="q-en">${esc(item.answer)}</div>`
-          : `<div class="q-en">${esc(item.answer)}</div>`}
-        <p class="q-hint">${mode === "speak" ? "听一听，然后大声跟读" : mode === "type" ? "听一听，把它拼出来" : "听一听，选出你听到的"}</p>
+        <div class="q-emoji">${step.emoji || "⭐"}</div>
+        ${
+          showsAnswer
+            ? `<div class="q-en">${esc(step.text && step.text.includes("→") ? step.text : step.answer || step.text)}</div>`
+            : step.stage === "recall"
+            ? `<div class="q-en" style="font-size:21px">${esc(step.prompt || "想一想，它用英语怎么说？")}</div>`
+            : step.stage === "produce"
+            ? `<div class="q-en" style="font-size:21px">${esc(step.prompt || "用这个词说一句话")}</div>
+               <button class="btn ghost small" id="peekScaffold" style="margin-top:12px">看一个例句</button>
+               <p class="tiny muted" id="scaffoldText" hidden>${esc(step.scaffold || "")}</p>`
+            : `<div style="height:4px"></div>`
+        }
+        ${step.instruction ? `<p class="q-hint" style="margin-top:10px">${esc(step.instruction)}</p>` : ""}
         <button class="speak-btn" id="playItem" aria-label="播放读音">🔊</button>
       </div>
 
       ${
-        mode === "choice"
+        step.mode === "choice"
           ? `<div class="options" id="options">
-              ${shuffle([...item.options])
+              ${shuffle([...(step.options || [])])
                 .map((opt, i) => {
                   const label = opt.includes("→") ? opt.split("→").pop().trim() : opt;
                   return `<button class="option" data-opt="${esc(opt)}"><span class="key">${i + 1}</span>${esc(label)}</button>`;
                 })
                 .join("")}
             </div>`
-          : mode === "type"
+          : step.mode === "type"
           ? `<div class="typing">
-              <input class="input" id="typed" placeholder="Type the sentence…" autocomplete="off" autocapitalize="off" />
+              <input class="input" id="typed" placeholder="${step.stage === "recall" ? "把它写出来…" : "Type the sentence…"}" autocomplete="off" autocapitalize="off" />
               <button class="btn block" id="submitType">提交</button>
             </div>`
           : `<div style="text-align:center;margin-top:16px">
-              <button class="speak-btn mic" id="micBtn" style="margin:0 auto;width:84px;height:84px;font-size:32px">🎤</button>
-              <p class="tiny muted" style="margin:10px 0 0" id="micHint">点一下，读出来</p>
+              <button class="speak-btn mic" id="micBtn" aria-label="录音跟读" style="margin:0 auto;width:84px;height:84px;font-size:32px">🎤</button>
+              <p class="tiny muted" style="margin:10px 0 0" id="micHint">${store.pronounce?.phoneme_level ? "点一下，读出来（音素级评测）" : "点一下，读出来"}</p>
               <button class="btn ghost small" style="margin-top:12px" id="typeInstead">改用键盘输入</button>
             </div>`
       }
@@ -427,55 +476,84 @@ function renderLessonItem() {
       <div class="feedback-bar" id="feedbackBar" role="status" aria-live="polite"></div>
     </div>`;
 
-  $("#playItem").onclick = () => speak(item.answer, accent);
-  setTimeout(() => speak(item.answer, accent), 260);
+  // 播放的永远是「目标英语」，不是选项：选项是打乱过的
+  const target = step.text && step.text.includes("→") ? step.text.split("→")[0].trim() : step.text || step.answer;
+  const say = target || step.answer;
+  $("#playItem").onclick = () => speak(say, accent);
+  setTimeout(() => speak(say, accent), 240);
   $("#quitLesson").onclick = () => {
     if (!confirm("先休息一下？这一节会重新开始，今天已经答对的题都算数。")) return;
     store.lesson = null;
     location.hash = "#/today";
   };
+  if ($("#peekScaffold")) {
+    $("#peekScaffold").onclick = () => {
+      $("#scaffoldText").hidden = false;
+      $("#peekScaffold").disabled = true;
+    };
+  }
 
-  const submit = (response, mode2) => answerItem(item, response, mode2);
-
-  if (mode === "choice") {
+  if (step.mode === "choice") {
     $("#options").addEventListener("click", (e) => {
       const btn = e.target.closest(".option");
       if (!btn) return;
       $("#options").querySelectorAll(".option").forEach((b) => (b.disabled = true));
-      submit(btn.dataset.opt, "choice");
+      answerStep(step, btn.dataset.opt, "choice");
     });
-  } else if (mode === "type") {
+  } else if (step.mode === "type") {
     $("#submitType").onclick = () => {
       const val = $("#typed").value.trim();
       if (!val) return toast("先写下你的答案");
       $("#submitType").disabled = true;
-      submit(val, "type");
+      answerStep(step, val, "type");
     };
     $("#typed").addEventListener("keydown", (e) => e.key === "Enter" && $("#submitType").click());
+    setTimeout(() => $("#typed")?.focus(), 200);
   } else {
-    let typingMode = false;
-    $("#micBtn").onclick = async () => {
-      $("#micHint").textContent = "正在听…请读出这句话";
-      const res = await listenOnce(accent);
-      if (res.unsupported) {
-        typingMode = true;
-        return renderSpeakFallback(item, submit);
-      }
-      if (res.error || res.empty) {
-        $("#micHint").textContent = "没有听到声音，可以用键盘输入";
-        return renderSpeakFallback(item, submit);
-      }
-      $("#micHint").textContent = `我听到：${res.text}`;
-      submit(res.text, "speak");
-    };
-    $("#typeInstead").onclick = () => renderSpeakFallback(item, submit);
+    $("#micBtn").onclick = () => captureSpeech(step, accent);
+    $("#typeInstead").onclick = () => renderSpeakFallback(step);
   }
 }
 
-function renderSpeakFallback(item, submit) {
+/** 语音作答：音素级可用则录音转 WAV 上传，否则用浏览器识别/键盘兜底。 */
+async function captureSpeech(step, accent) {
+  const hint = $("#micHint");
+  if (store.pronounce?.phoneme_level) {
+    try {
+      hint.textContent = "正在录音…请读出来（约 3 秒）";
+      const { wav, seconds } = await recordWav(3000);
+      if (seconds < 0.4) throw new Error("太短了");
+      hint.textContent = "正在评测…";
+      const base64 = toBase64(wav);
+      const res = await api("/tutor/pronounce-audio", {
+        method: "POST",
+        body: { target: step.answer || step.text, audio_base64: base64, mime: "audio/wav" },
+      });
+      hint.textContent = `我听到：${res.transcript || "（未识别）"}`;
+      return answerStep(step, res.transcript || "", "speak", { pronounce: res });
+    } catch (err) {
+      if (err && err.status === 503) {
+        store.pronounce = { phoneme_level: false };
+      }
+      hint.textContent = "录音评测不可用，改用语音识别";
+    }
+  }
+
+  hint.textContent = "正在听…请读出这句话";
+  const res = await listenOnce(accent);
+  if (res.unsupported) return renderSpeakFallback(step);
+  if (res.error || res.empty) {
+    hint.textContent = "没有听到声音，可以用键盘输入";
+    return renderSpeakFallback(step);
+  }
+  hint.textContent = `我听到：${res.text}`;
+  answerStep(step, res.text, "speak");
+}
+
+function renderSpeakFallback(step) {
   const bar = $("#feedbackBar");
   bar.innerHTML = `<div class="typing" style="margin-top:0">
-      <input class="input" id="spoken" placeholder="把你读的内容打出来（真实设备用麦克风更准）" />
+      <input class="input" id="spoken" placeholder="把你读的内容打出来" />
       <button class="btn block" id="submitSpeak">检查发音</button>
     </div>`;
   $("#spoken").focus();
@@ -483,28 +561,58 @@ function renderSpeakFallback(item, submit) {
     const v = $("#spoken").value.trim();
     if (!v) return toast("先写下你读的内容");
     $("#submitSpeak").disabled = true;
-    submit(v, "speak");
+    answerStep(step, v, "speak");
   };
 }
 
-async function answerItem(item, response, mode) {
+async function answerStep(step, response, mode, extras = {}) {
   if (store.answering) return;
   store.answering = true;
   const lesson = store.lesson;
   const latency = Date.now() - lesson.itemStart;
-  let fb;
+  const clientEventId = uid();
+  const body = {
+    item_id: step.item_id,
+    response,
+    mode,
+    latency_ms: latency,
+    client_event_id: clientEventId,
+  };
+  if (step.step_id) body.step_id = step.step_id;
+
   try {
-    fb = await api(`/lesson/${lesson.session_id}/answer`, {
-      method: "POST",
-      body: { item_id: item.id, response, mode, latency_ms: latency, hint_used: false },
-    });
+    const fb = await api(`/lesson/${lesson.session_id}/answer`, { method: "POST", body });
+    if (extras.pronounce) fb.pronounce = extras.pronounce;
+    lesson.results.push(fb);
+    renderFeedback(step, fb, response);
   } catch (err) {
+    if (err.offline) {
+      // 离线：先落本地队列，联网后带幂等键重放
+      queueAdd({
+        type: "answer",
+        session_id: lesson.session_id,
+        body,
+        client_event_id: clientEventId,
+      });
+      renderQueued(step);
+      return;
+    }
     store.answering = false;
-    return toast(err.message);
+    toast(err.message);
   }
-  lesson.results.push(fb);
-  lesson.answered.add(item.id);
-  if (mode === "choice" && $("#options")) {
+}
+
+function renderFeedback(step, fb, response) {
+  const bar = $("#feedbackBar");
+  const isLast = store.lesson.idx + 1 >= lessonTotal(store.lesson);
+  const phonemeTips = (fb.pronounce?.tips || fb.tips || []).slice(0, 2);
+  const weakPhonemes = (fb.pronounce?.phonemes || [])
+    .filter((p) => p.score < 70)
+    .slice(0, 3)
+    .map((p) => `${p.phoneme} ${p.score}`)
+    .join(" · ");
+
+  if (step.mode === "choice" && $("#options")) {
     $("#options").querySelectorAll(".option").forEach((b) => {
       if (b.dataset.opt === fb.expected) b.classList.add("ok");
       if (b.dataset.opt === response && !fb.correct) b.classList.add("bad");
@@ -512,44 +620,74 @@ async function answerItem(item, response, mode) {
   }
   if (fb.correct) celebrate();
 
-  const bar = $("#feedbackBar");
   bar.innerHTML = `
     <div class="feedback ${fb.correct ? "good" : "try"}">
       <h4>${fb.correct ? "对了！" : "接近了，我们一起看"} <span style="font-weight:600;font-size:13px;color:var(--muted)">+${fb.xp} XP</span></h4>
-      ${fb.correct ? "" : `<p>正确说法：<span class="word">${esc(fb.expected)}</span> · ${esc(fb.zh)}</p>`}
+      ${fb.correct ? "" : `<p>正确说法：<span class="word">${esc(fb.expected)}</span> · ${esc(fb.zh || "")}</p>`}
       ${fb.score !== undefined ? `<p>发音 ${fb.score} 分 · ${esc(fb.message || "")}</p>` : ""}
-      ${fb.tips && fb.tips.length ? `<p style="margin-top:6px">${esc(fb.tips[0])}</p>` : ""}
-      <p style="margin-top:6px;color:var(--muted)">${esc(fb.growth_tip)}</p>
+      ${weakPhonemes ? `<p>需要加强的音：${esc(weakPhonemes)}</p>` : ""}
+      ${phonemeTips.length ? `<p style="margin-top:6px">${esc(phonemeTips[0])}</p>` : ""}
+      ${fb.example ? `<p style="margin-top:6px">例句：<span class="word">${esc(fb.example)}</span></p>` : ""}
+      ${fb.stage === "produce" && !fb.correct ? `<p class="tiny muted">说错句子没关系，先照着例句说一遍。</p>` : ""}
+      <p style="margin-top:6px;color:var(--muted)">${esc(fb.growth_tip || "")}</p>
       ${fb.new_badges?.length ? `<p style="margin-top:8px">🏅 解锁徽章：${fb.new_badges.map((b) => esc(b.emoji + " " + b.name_zh)).join("、")}</p>` : ""}
     </div>
     <div class="row" style="margin-top:10px;gap:10px">
       <button class="btn ghost small" id="replay">🔊 再听一遍</button>
-      <button class="btn small" style="flex:1" id="nextItem">${store.lesson.idx + 1 >= store.lesson.items.length ? "完成本节" : "下一个"}</button>
+      <button class="btn small" style="flex:1" id="nextItem">${isLast ? "完成本节" : "下一个"}</button>
     </div>`;
 
-  bar.querySelector("#replay").onclick = () => speak(item.answer, store.me?.child.level.accent);
-  bar.querySelector("#nextItem").onclick = () => {
-    store.lesson.idx += 1;
-    store.lesson.itemStart = Date.now();
-    if (store.lesson.idx >= store.lesson.items.length) finishLesson();
-    else renderLessonItem();
-  };
+  bar.querySelector("#replay").onclick = () => speak(fb.expected, store.me?.child.level.accent);
+  bar.querySelector("#nextItem").onclick = goNext;
+  if (fb.correct && step.mode !== "speak") speak(fb.expected, store.me?.child.level.accent);
+}
 
-  if (fb.correct && mode !== "speak") speak(fb.expected, store.me?.child.level.accent);
+function renderQueued(step) {
+  const bar = $("#feedbackBar");
+  const isLast = store.lesson.idx + 1 >= lessonTotal(store.lesson);
+  bar.innerHTML = `
+    <div class="feedback try">
+      <h4>已保存在本地</h4>
+      <p>现在没有网络。这一题会在联网后自动同步，并计入今天的学习记录。</p>
+    </div>
+    <div class="row" style="margin-top:10px;gap:10px">
+      <button class="btn ghost small" id="replay2">🔊 再听一遍</button>
+      <button class="btn small" style="flex:1" id="nextOffline">${isLast ? "完成本节" : "继续"}</button>
+    </div>`;
+  bar.querySelector("#replay2").onclick = () => speak(step.answer || step.text, store.me?.child.level.accent);
+  bar.querySelector("#nextOffline").onclick = goNext;
+  updateOnline();
+}
+
+function goNext() {
+  store.answering = false;
+  store.lesson.idx += 1;
+  store.lesson.itemStart = Date.now();
+  if (store.lesson.idx >= lessonTotal(store.lesson)) finishLesson();
+  else renderStep();
 }
 
 async function finishLesson() {
   const lesson = store.lesson;
+  if (!lesson) return (location.hash = "#/today");
   const minutes = Math.max(1, Math.round(((Date.now() - lesson.startedAt) / 60000) * 10) / 10);
+  const answered = lesson.results.length;
+  const correct = lesson.results.filter((r) => r.correct).length;
+
   app.innerHTML = `<div class="lesson-wrap"><div class="card" style="margin-top:60px;text-align:center"><div style="font-size:44px">🌟</div><p class="muted">正在生成本节小结…</p></div></div>`;
   let done;
   try {
     done = await api(`/lesson/${lesson.session_id}/complete`, { method: "POST", body: { minutes } });
   } catch (err) {
+    if (err.offline) {
+      queueAdd({ type: "complete", session_id: lesson.session_id, minutes, client_event_id: uid() });
+      return renderOfflineSummary(answered, correct);
+    }
     toast(err.message);
     location.hash = "#/today";
     return;
   }
+
   store.lesson = null;
   store.answering = false;
   celebrate();
@@ -596,6 +734,154 @@ async function finishLesson() {
   $("#backToday").onclick = () => (location.hash = "#/today");
   $("#another").onclick = () => startLesson("lesson");
   bindTabs();
+}
+
+function renderOfflineSummary(answered, correct) {
+  store.lesson = null;
+  store.answering = false;
+  app.innerHTML = `
+    <div class="page">
+      <div class="summary-hero">
+        <div class="big">📴</div>
+        <h2>这一节存在本地了</h2>
+        <p>联网后会自动补算 XP 与连续天数。</p>
+      </div>
+      <div class="card">
+        <div class="grid-3">
+          <div class="metric"><b>${answered}</b><small>完成题数</small></div>
+          <div class="metric"><b>${correct}</b><small>答对</small></div>
+          <div class="metric"><b>1</b><small>节</small></div>
+        </div>
+        <p class="tiny muted" style="margin:12px 0 0">我们不假装知道结果：等同步完成后，今日页会显示真实数据。</p>
+      </div>
+      <button class="btn block" style="margin-top:16px" id="backToday2">回今日</button>
+    </div>
+    ${tabbar("today")}`;
+  $("#backToday2").onclick = () => (location.hash = "#/today");
+  bindTabs();
+}
+
+/* ------------------------------------------------------------------ 离线队列 */
+const QUEUE_KEY = "starsproud.queue.v1";
+
+function qRead() {
+  try {
+    return JSON.parse(localStorage.getItem(QUEUE_KEY) || "[]");
+  } catch (_) {
+    return [];
+  }
+}
+function qWrite(list) {
+  localStorage.setItem(QUEUE_KEY, JSON.stringify(list.slice(-200)));
+}
+function uid() {
+  return (crypto.randomUUID && crypto.randomUUID()) || `evt-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+function queueAdd(evt) {
+  const q = qRead();
+  q.push({ ...evt, ts: Date.now() });
+  qWrite(q);
+  updateOnline();
+}
+async function flushQueue() {
+  if (!navigator.onLine) return;
+  const q = qRead();
+  if (!q.length) return;
+  const rest = [];
+  for (const evt of q) {
+    try {
+      const path = evt.type === "complete" ? `/lesson/${evt.session_id}/complete` : `/lesson/${evt.session_id}/answer`;
+      await api(path, { method: "POST", body: evt.body || { minutes: evt.minutes } });
+    } catch (err) {
+      const permanent = [400, 404, 409, 413, 415, 422].includes(err.status);
+      if (err.offline || !permanent) {
+        // 网络错误 / 5xx / 429：保留重试，但最多试 5 轮，避免永久卡住
+        evt.attempts = (evt.attempts || 0) + 1;
+        if (err.offline || evt.attempts < 5) rest.push(evt);
+        continue;
+      }
+      // 4xx（重复、已结束、已失效）：丢弃，避免死循环重放
+    }
+  }
+  qWrite(rest);
+  updateOnline();
+  if (!rest.length) toast("离线记录已同步");
+}
+function pendingCount() {
+  return qRead().length;
+}
+
+/* ------------------------------------------------------------------ 录音与编码（音素级评测用 WAV） */
+async function recordWav(maxMs = 3000) {
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error("no mic");
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  const ctx = new Ctx({ sampleRate: 16000 });
+  const source = ctx.createMediaStreamSource(stream);
+  const proc = ctx.createScriptProcessor(4096, 1, 1);
+  const chunks = [];
+  proc.onaudioprocess = (e) => chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+  source.connect(proc);
+  proc.connect(ctx.destination);
+  await new Promise((r) => setTimeout(r, maxMs));
+  proc.disconnect();
+  source.disconnect();
+  stream.getTracks().forEach((t) => t.stop());
+  const rate = ctx.sampleRate;
+  await ctx.close();
+
+  const length = chunks.reduce((n, c) => n + c.length, 0);
+  const samples = new Float32Array(length);
+  let offset = 0;
+  for (const c of chunks) {
+    samples.set(c, offset);
+    offset += c.length;
+  }
+  return { wav: encodeWav(samples, rate), seconds: length / rate };
+}
+
+function encodeWav(samples, sampleRate) {
+  const buffer = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(buffer);
+  const writeStr = (offset, text) => {
+    for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
+  };
+  writeStr(0, "RIFF");
+  view.setUint32(4, 36 + samples.length * 2, true);
+  writeStr(8, "WAVE");
+  writeStr(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, "data");
+  view.setUint32(40, samples.length * 2, true);
+  let offset = 44;
+  for (let i = 0; i < samples.length; i++, offset += 2) {
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+  }
+  return new Uint8Array(buffer);
+}
+
+function toBase64(bytes) {
+  let binary = "";
+  const step = 0x8000;
+  for (let i = 0; i < bytes.length; i += step) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + step));
+  }
+  return btoa(binary);
+}
+
+async function checkPronounceStatus() {
+  try {
+    store.pronounce = await api("/tutor/pronounce/status");
+  } catch (_) {
+    store.pronounce = { phoneme_level: false };
+  }
 }
 
 /* ------------------------------------------------------------------ 花园 */
@@ -960,7 +1246,7 @@ async function router() {
   switch (route) {
     case "lesson":
       if (!store.lesson) return startLesson("lesson");
-      return renderLessonItem();
+      return renderStep();
     case "garden": {
       // 花园需要孩子 token；家长态下先切回
       if (store.role !== "child" && store.token) store.role = "child";
@@ -977,21 +1263,47 @@ async function router() {
 
 function updateOnline() {
   let bar = document.getElementById("offlineBar");
-  if (navigator.onLine) {
-    bar?.remove();
+  const pending = pendingCount();
+  if (!navigator.onLine) {
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.id = "offlineBar";
+      bar.className = "offline-bar";
+      document.body.appendChild(bar);
+    }
+    bar.textContent = pending
+      ? `离线中：${pending} 条记录待同步，联网后自动补上。`
+      : "现在是离线状态：已打开的页面还能看，作答会先存本机。";
     return;
   }
-  if (bar) return;
-  bar = document.createElement("div");
-  bar.id = "offlineBar";
-  bar.className = "offline-bar";
-  bar.textContent = "现在是离线状态：已经打开的页面还能看，作答会在联网后重试。";
-  document.body.appendChild(bar);
+  if (!bar) return;
+  if (pending) {
+    bar.textContent = `正在同步 ${pending} 条离线记录…`;
+    flushQueue().then(() => {
+      if (!pendingCount()) document.getElementById("offlineBar")?.remove();
+    });
+    return;
+  }
+  bar.remove();
 }
 
 window.addEventListener("online", updateOnline);
 window.addEventListener("offline", updateOnline);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") flushQueue();
+});
 window.addEventListener("hashchange", router);
+
+if (navigator.serviceWorker && navigator.serviceWorker.register) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {
+      /* 预览环境/非安全上下文可能禁用 SW，不影响功能 */
+    });
+  });
+}
+
 loadStore();
 updateOnline();
+checkPronounceStatus();
+flushQueue();
 router();
