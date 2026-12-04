@@ -6,7 +6,7 @@
 <p>
 <img alt="ages" src="https://img.shields.io/badge/ages-3--12-3E9B5F" />
 <img alt="cefr" src="https://img.shields.io/badge/CEFR-Pre--A1%20→%20A2-5AA9E6" />
-<img alt="tests" src="https://img.shields.io/badge/tests-15%20passing-3E9B5F" />
+<img alt="tests" src="https://img.shields.io/badge/tests-25%20passing-3E9B5F" />
 <img alt="deps" src="https://img.shields.io/badge/offline--first-no%20API%20key%20needed-F5B93E" />
 </p>
 
@@ -47,7 +47,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8080
 跑测试：
 
 ```bash
-cd kids/backend && pytest -q     # 15 passed
+cd kids/backend && pytest -q     # 25 passed
 ```
 
 ---
@@ -83,7 +83,8 @@ kids/
 │   ├── 03-习惯培养与游戏化.md   ← 习惯系统与反模式清单
 │   ├── 04-产品PRD与商业模式.md  ← 定价、单位经济、合规
 │   ├── 05-技术架构与API.md     ← 架构、数据模型、API、AI 设计
-│   └── 06-落地路线图与交付.md   ← 12 周计划 + AI 交付方法
+│   ├── 06-落地路线图与交付.md   ← 12 周计划 + AI 交付方法
+│   └── 07-优化记录.md          ← 每轮加固：问题 → 修法 → 测试
 ├── backend/                  ← FastAPI + SQLite（可换 PostgreSQL）
 │   ├── app/                  ← 教学内核、SRS、游戏化、导师
 │   ├── seed/curriculum.json  ← 3 级 × 4 单元内容
@@ -120,7 +121,17 @@ count = 5 | 8 | 10            # 由每日目标决定
 | 花园 | 只增不减 | 避免损失厌恶转化为愧疚 |
 | 实施意图 | 「每天 19:30，晚饭后，学 1 分钟」 | Gollwitzer：d≈0.65 |
 
-### 4. 反馈话术
+### 4. 反滥用与边界
+| 守卫 | 规则 | 为什么 |
+|---|---|---|
+| 登录限流 | 10 次 / 10 分钟 / IP | 防 PIN 爆破 |
+| 注册限流 | 20 次 / 小时 / IP | 防脚本批量建号 |
+| 对话限额 | 40 次 / 小时 + 每日 20 轮 | 控成本，也守住「不无限陪伴」 |
+| 会话完整性 | 只能答本节计划内的题 | 防跨节刷 XP |
+| 单题上限 | 同一题最多 2 次/节 | 允许一次改错，不鼓励试答案 |
+| 时长夹紧 | 1 题最多折算 1.5 分钟 + 1 分钟启动 | 客户端上报不可信 |
+
+### 5. 反馈话术
 | 情形 | 我们不说 | 我们说 |
 |---|---|---|
 | 答对 | 「真聪明」 | 「你是『想出来』的，这叫检索练习」 |
@@ -167,7 +178,8 @@ curl -X POST localhost:8080/api/v1/lesson/start -H "Authorization: Bearer $CHILD
 - XP / 金币 / 连续（含补签）/ 花园 / 徽章 / 日周任务
 - 离线 AI 导师 + 在线 LLM 适配 + 发音提示 + 故事生成
 - 家长总览 / 周报 / 目标设置 / 隐私说明
-- H5 + React Native 客户端 + 15 个后端测试
+- 反滥用守卫：限流、会话内题目校验、单题作答上限、时长夹紧
+- H5 + React Native 客户端 + 25 个后端测试
 
 **明确未做（生产前必须补）**
 - 监护人同意流程、隐私政策/用户协议

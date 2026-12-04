@@ -3,10 +3,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from . import ratelimit
 from . import services as svc
+from .config import settings
 from .curriculum import get_curriculum
 from .security import current_principal, issue_token
 
@@ -26,6 +28,14 @@ def _child(p: dict = Principal) -> str:
     if p.get("role") != "child" or not p.get("child_id"):
         raise HTTPException(status_code=403, detail="请先选择孩子档案")
     return str(p["child_id"])
+
+
+def _ip(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
+def _limit(key: str, limit: int, window: int) -> None:
+    ratelimit.check(key, limit, window, settings.rate_limit_enabled)
 
 
 def _own_child(family_id: str, child_id: str) -> dict:
@@ -62,6 +72,10 @@ class AnswerIn(BaseModel):
 
 class CompleteIn(BaseModel):
     minutes: float | None = None
+
+
+class StartIn(BaseModel):
+    kind: str = "lesson"          # lesson | review
 
 
 class ChatIn(BaseModel):
@@ -112,13 +126,15 @@ def content(age: int | None = None) -> dict:
 
 # ------------------------------------------------------------------ 账号
 @router.post("/auth/family")
-def create_family(body: FamilyIn) -> dict:
+def create_family(body: FamilyIn, request: Request) -> dict:
+    _limit(f"family:new:{_ip(request)}", 20, 3600)
     fam = svc.create_family(body.pin)
     return {**fam, "token": issue_token({"role": "parent", "family_id": fam["family_id"]})}
 
 
 @router.post("/auth/login")
-def login(body: LoginIn) -> dict:
+def login(body: LoginIn, request: Request) -> dict:
+    _limit(f"login:{_ip(request)}", 10, 600)
     fam = svc.login_family(body.code, body.pin)
     return {**fam, "token": issue_token({"role": "parent", "family_id": fam["family_id"]})}
 
@@ -130,6 +146,7 @@ def children(p: dict = Depends(_parent)) -> dict:
 
 @router.post("/children")
 def add_child(body: ChildIn, p: dict = Depends(_parent)) -> dict:
+    _limit(f"child:new:{p['family_id']}", 10, 3600)
     child = svc.create_child(p["family_id"], body.name, body.age, body.daily_goal, body.avatar)
     return {"child": child}
 
@@ -155,12 +172,21 @@ def lesson_next(child_id: str = Depends(_child)) -> dict:
 
 
 @router.post("/lesson/start")
-def lesson_start(kind: str = "lesson", child_id: str = Depends(_child)) -> dict:
+def lesson_start(body: StartIn | None = None, child_id: str = Depends(_child)) -> dict:
+    """兼容两种调用：JSON body（H5/客户端）与无 body（脚本/快速试接口）。
+
+    历史实现把 kind 当成 query 参数，导致客户端传 body 时被静默忽略，
+    「复习」实际一直在上普通课——这里同时收紧取值，避免任意字符串落库。
+    """
+    kind = (body.kind if body else "lesson")
+    if kind not in ("lesson", "review"):
+        kind = "lesson"
     return svc.start_session(child_id, kind)
 
 
 @router.post("/lesson/{session_id}/answer")
 def lesson_answer(session_id: str, body: AnswerIn, child_id: str = Depends(_child)) -> dict:
+    _limit(f"answer:{child_id}", 150, 60)
     return svc.answer(
         child_id, session_id, body.item_id, body.response, body.mode, body.latency_ms, body.hint_used
     )
@@ -179,11 +205,13 @@ def review(child_id: str = Depends(_child)) -> dict:
 # ------------------------------------------------------------------ AI 导师
 @router.post("/tutor/chat")
 async def tutor_chat(body: ChatIn, child_id: str = Depends(_child)) -> dict:
+    _limit(f"chat:{child_id}", 40, 3600)
     return await svc.chat_async(child_id, body.message)
 
 
 @router.post("/tutor/story")
 def tutor_story(body: StoryIn, child_id: str = Depends(_child)) -> dict:
+    _limit(f"story:{child_id}", 20, 3600)
     return svc.story(child_id, body.theme)
 
 

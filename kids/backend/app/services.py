@@ -333,11 +333,25 @@ def build_lesson(child_id: str, kind: str = "lesson") -> dict:
     with tx() as conn:
         due = _due_items(conn, child_id)
         weak = _weak_items(conn, child_id)
-    with tx() as conn:
         target = _target_difficulty(conn, child_id)
+
     minutes = child["daily_goal"]
     count = 5 if minutes <= 8 else 8 if minutes <= 15 else 10
-    items = pick_items(cur, child["level_id"], weak, due, count)
+    review_fallback = False
+
+    if kind == "review":
+        # 复习课只练「到期」与「薄弱」项：不掺新内容，避免打乱记忆节奏
+        ids = due + [w for w in weak if w not in due]
+        picked = [cur.item(i) for i in ids]
+        items = [i for i in picked if i][:6]
+        if items:
+            count = len(items)
+        else:
+            # 没有到期项时退回常规课，并显式告诉客户端（而不是假装在复习）
+            review_fallback = True
+            items = pick_items(cur, child["level_id"], weak, due, count)
+    else:
+        items = pick_items(cur, child["level_id"], weak, due, count)
     # 难度对齐：把最接近目标难度的题排前面，形成「热身 → 主练」的坡度
     items.sort(key=lambda i: (abs(i.difficulty - max(1, target)) > 1, i.difficulty))
     level = cur.level(child["level_id"])
@@ -352,6 +366,7 @@ def build_lesson(child_id: str, kind: str = "lesson") -> dict:
                   for i in items],
         "review_count": len(due),
         "kind": kind,
+        "review_fallback": review_fallback,
     }
 
 
@@ -405,12 +420,21 @@ def answer(
             raise HTTPException(status_code=404, detail="学习会话不存在")
         if sess["status"] == "completed":
             raise HTTPException(status_code=409, detail="本节已结束")
+
+        plan = json.loads(sess["plan_json"])
+        allowed = {i.get("id") for i in plan.get("items", []) if isinstance(i, dict)}
+        if allowed and item_id not in allowed:
+            raise HTTPException(status_code=400, detail="这道题不在本节的学习计划里")
+
         prior = q1(
             conn,
             "SELECT COUNT(*) AS n FROM practice_events WHERE child_id=? AND session_id=? AND item_id=?",
             (child_id, session_id, item_id),
         )
-        first_try = not prior or prior["n"] == 0
+        attempts = prior["n"] if prior else 0
+        if attempts >= settings.max_attempts_per_item:
+            raise HTTPException(status_code=409, detail="这道题这节课已经练过啦，下一节再见")
+        first_try = attempts == 0
 
         correct, extra = _correctness(item, response, mode)
         grade = grade_from_answer(correct, latency_ms, hint_used)
@@ -540,7 +564,10 @@ def complete_session(child_id: str, session_id: str, minutes: float | None = Non
         if already:
             return {"already_completed": True, "summary": json.loads(sess["plan_json"])}
 
-        used = round(minutes if minutes is not None else max(1.0, sess["answered"] * 0.5), 1)
+        # 时长由客户端上报，必须夹紧：1 道题最多折算 1.5 分钟 + 1 分钟启动时间
+        raw_minutes = minutes if minutes is not None else max(1.0, sess["answered"] * 0.5)
+        cap = max(1.0, sess["answered"] * 1.5 + 1.0)
+        used = round(min(max(1.0, float(raw_minutes)), cap), 1)
         bonus = g.XP_LESSON_COMPLETE if sess["answered"] >= 3 else 0
         st = _state_row(conn, child_id)
         freeze_used = False
@@ -630,6 +657,26 @@ def review_queue(child_id: str, limit: int = 12) -> dict:
 
 
 # ------------------------------------------------------------------ 导师
+def _chat_turns_today(conn: sqlite3.Connection, child_id: str) -> int:
+    row = q1(
+        conn,
+        "SELECT COUNT(*) AS n FROM chat_messages WHERE child_id=? AND role='child'"
+        " AND substr(created_at,1,10)=?",
+        (child_id, today().isoformat()),
+    )
+    return row["n"] if row else 0
+
+
+def _assert_chat_allowed(conn: sqlite3.Connection, child_id: str) -> None:
+    """每日对话上限的唯一判定点。
+
+    之前在线与离线两条路径各自实现，导致 `chat_async`（真实 API 走这条）
+    漏掉了限额——既是成本漏洞，也让「不无限陪伴」的产品承诺失效。
+    """
+    if _chat_turns_today(conn, child_id) >= settings.free_chat_turns_per_day:
+        raise HTTPException(status_code=429, detail="今天和导师聊得够多啦，去花园看看吧")
+
+
 def chat(child_id: str, message: str) -> dict:
     child = get_child(child_id)
     level = cur.level(child["level_id"])
@@ -639,19 +686,12 @@ def chat(child_id: str, message: str) -> dict:
             "SELECT role, content FROM chat_messages WHERE child_id=? ORDER BY id DESC LIMIT 8",
             (child_id,),
         )
-        today_turns = q1(
-            conn,
-            "SELECT COUNT(*) AS n FROM chat_messages WHERE child_id=? AND role='child'"
-            " AND substr(created_at,1,10)=?",
-            (child_id, today().isoformat()),
-        )
-        if today_turns and today_turns["n"] >= settings.free_chat_turns_per_day:
-            raise HTTPException(status_code=429, detail="今天和导师聊得够多啦，去花园看看吧")
+        _assert_chat_allowed(conn, child_id)
         conn.execute(
             "INSERT INTO chat_messages(child_id, role, content, created_at) VALUES (?,?,?,?)",
             (child_id, "child", message[:600], now()),
         )
-    turn = tutor.offline_turn(child["name"], level, message)
+    turn = tutor.offline_turn(child["name"], level, message, history)
     with tx() as conn:
         conn.execute(
             "INSERT INTO chat_messages(child_id, role, content, created_at) VALUES (?,?,?,?)",
@@ -672,13 +712,14 @@ async def chat_async(child_id: str, message: str) -> dict:
     level = cur.level(child["level_id"])
     with tx() as conn:
         history = q(conn, "SELECT role, content FROM chat_messages WHERE child_id=? ORDER BY id DESC LIMIT 6", (child_id,))
+        _assert_chat_allowed(conn, child_id)
         conn.execute(
             "INSERT INTO chat_messages(child_id, role, content, created_at) VALUES (?,?,?,?)",
             (child_id, "child", message[:600], now()),
         )
     turn = await tutor.llm_turn(child["name"], child["age"], level, message, history)
     if turn is None:
-        turn = tutor.offline_turn(child["name"], level, message)
+        turn = tutor.offline_turn(child["name"], level, message, history)
     with tx() as conn:
         conn.execute(
             "INSERT INTO chat_messages(child_id, role, content, created_at) VALUES (?,?,?,?)",

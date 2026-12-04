@@ -61,6 +61,9 @@ export type Lesson = {
   plan: { phase: string; title: string; why: string; minutes: number }[];
   estimated_minutes: number;
   level: { id: string; cefr: string; accent: string };
+  kind: "lesson" | "review";
+  /** 没有到期复习卡时，服务端会退回常规课并置为 true */
+  review_fallback?: boolean;
 };
 
 export type AnswerFeedback = {

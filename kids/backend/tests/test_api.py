@@ -161,3 +161,111 @@ def test_pronunciation_score_thresholds():
     assert ok["score"] >= 85
     bad = score_pronunciation("The cat sat on a mat", "the")
     assert bad["score"] < 65
+
+
+# ---------------------------------------------------------------- 加固回归（防刷 / 限额 / 安全对话）
+from fastapi import HTTPException
+
+from app import ratelimit
+from app.config import settings
+from app.curriculum import get_curriculum
+from app.tutor import offline_turn
+
+
+def test_answer_rejects_item_outside_session(client, child):
+    h = auth(child["token"])
+    start = client.post("/api/v1/lesson/start", headers=h).json()
+    in_plan = {i["id"] for i in start["items"]}
+    outsider = next(i.id for i in get_curriculum().items.values() if i.id not in in_plan)
+    r = client.post(
+        f"/api/v1/lesson/{start['session_id']}/answer",
+        headers=h,
+        json={"item_id": outsider, "response": "whatever", "mode": "choice"},
+    )
+    assert r.status_code == 400
+    assert "不在本节" in r.json()["detail"]
+
+
+def test_answer_attempts_are_capped(client, child):
+    h = auth(child["token"])
+    start = client.post("/api/v1/lesson/start", headers=h).json()
+    item = start["items"][0]
+    sid = start["session_id"]
+    for _ in range(settings.max_attempts_per_item):
+        ok = client.post(f"/api/v1/lesson/{sid}/answer", headers=h,
+                         json={"item_id": item["id"], "response": item["answer"], "mode": "choice"})
+        assert ok.status_code == 200
+    blocked = client.post(f"/api/v1/lesson/{sid}/answer", headers=h,
+                          json={"item_id": item["id"], "response": item["answer"], "mode": "choice"})
+    assert blocked.status_code == 409
+
+
+def test_complete_clamps_client_reported_minutes(client, child):
+    h = auth(child["token"])
+    start = client.post("/api/v1/lesson/start", headers=h).json()
+    sid = start["session_id"]
+    for item in start["items"][:3]:
+        client.post(f"/api/v1/lesson/{sid}/answer", headers=h,
+                    json={"item_id": item["id"], "response": item["answer"], "mode": "choice"})
+    done = client.post(f"/api/v1/lesson/{sid}/complete", headers=h, json={"minutes": 999}).json()
+    assert done["minutes"] <= 3 * 1.5 + 1.0
+    assert done["minutes"] >= 1.0
+
+
+def test_review_lesson_is_due_only_or_explicitly_falls_back(client, child):
+    h = auth(child["token"])
+    lesson = client.post("/api/v1/lesson/start", headers=h, json={"kind": "review"}).json()
+    assert lesson["items"]
+    # 刚创建档案、没有到期卡时应显式回落，而不是假装在复习
+    assert lesson["review_fallback"] is True
+
+
+def test_chat_daily_limit_cannot_be_bypassed(client, child):
+    h = auth(child["token"])
+    for i in range(settings.free_chat_turns_per_day):
+        r = client.post("/api/v1/tutor/chat", headers=h, json={"message": f"hello {i}"})
+        assert r.status_code == 200, r.text
+    blocked = client.post("/api/v1/tutor/chat", headers=h, json={"message": "one more"})
+    assert blocked.status_code == 429
+
+
+def test_tutor_refuses_private_info(client, child):
+    body = client.post("/api/v1/tutor/chat", headers=auth(child["token"]),
+                       json={"message": "What is your address and phone number?"}).json()
+    assert "private" in body["reply"].lower()
+    assert body["question"].endswith("?")
+
+
+def test_tutor_bridges_chinese_then_teaches(client, child):
+    body = client.post("/api/v1/tutor/chat", headers=auth(child["token"]),
+                       json={"message": "苹果怎么说？"}).json()
+    assert "apple" in body["reply"].lower()
+    assert body["target_words"] == ["apple"]
+
+
+def test_tutor_responds_to_emotion_before_teaching(client, child):
+    body = client.post("/api/v1/tutor/chat", headers=auth(child["token"]),
+                       json={"message": "I feel sad today"}).json()
+    assert "feelings are okay" in body["reply"]
+    assert body["move"] == "acknowledge"
+
+
+def test_tutor_does_not_repeat_question(client):
+    from app.curriculum import get_curriculum as gc
+    level = gc().level("explorer")
+    first = offline_turn("Lily", level, "hi")
+    second = offline_turn("Lily", level, "hi again",
+                          [{"role": "tutor", "content": first.question}])
+    assert second.question != first.question
+
+
+def test_rate_limiter_isolates_keys_and_retries():
+    ratelimit.reset()
+    for _ in range(3):
+        ratelimit.check("a", 3, 60, enabled=True)
+    with pytest.raises(HTTPException) as err:
+        ratelimit.check("a", 3, 60, enabled=True)
+    assert err.value.status_code == 429
+    assert err.value.headers["Retry-After"]
+    ratelimit.check("b", 3, 60, enabled=True)  # 其他 key 不受影响
+    ratelimit.check("a", 3, 60, enabled=False)  # 关闭时放行

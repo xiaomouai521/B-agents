@@ -7,6 +7,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 os.environ.setdefault("STARSPROUT_DATA_DIR", tempfile.mkdtemp(prefix="starsproud-test-"))
 os.environ.setdefault("STARSPROUT_SECRET", "test-secret")
+os.environ.setdefault("STARSPROUT_RATELIMIT", "0")  # 限流单测直接测函数，接口层关闭以免用例互相干扰
 
 import pytest
 from fastapi.testclient import TestClient

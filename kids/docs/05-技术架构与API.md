@@ -115,7 +115,7 @@ kids/
 | POST | `/children/{id}/select` | 家长 | 换取孩子令牌（短时） |
 | GET | `/me` | 孩子 | 今日状态聚合（含任务、徽章、花园） |
 | GET | `/lesson/next` | 孩子 | 预览下一节 |
-| POST | `/lesson/start` | 孩子 | 生成课节（返回 session_id + items + plan） |
+| POST | `/lesson/start` | 孩子 | 生成课节（`{"kind":"lesson"\|"review"}`；返回 session_id + items + plan + review_fallback） |
 | POST | `/lesson/{sid}/answer` | 孩子 | 作答并返回反馈（含 SRS 更新） |
 | POST | `/lesson/{sid}/complete` | 孩子 | 结算：XP、连续、徽章、复盘问题 |
 | GET | `/review` | 孩子 | 到期复习队列（按遗忘风险排序） |
@@ -230,6 +230,15 @@ target_difficulty = f(近 20 次正确率)     # 1-4 档
 | 数据保留 | 对话可按需清除 | 提供导出/删除 API，保留期默认 90 天 |
 | 传输 | HTTPS（部署层） | HSTS、CSP、证书固定（客户端） |
 | 儿童标识 | 不采集真实身份 | 监护人同意记录（版本化） |
+| 限流 | 进程内滑窗（登录 10/10min、注册 20/h、对话 40/h、作答 150/min） | 换 Redis 分布式计数 + IP 信誉 |
+| 会话完整性 | 只能作答本节计划内的题，单题上限 2 次 | 保留审计，异常行为告警 |
+| 数据可信 | 客户端上报时长按 `1.5×题数+1` 分钟夹紧 | 由服务端记录的真实时间取代 |
+
+**反滥用守卫（已实现，见 `ratelimit.py` 与 `services.answer/complete_session`）**
+1. 登录/注册/对话/作答四类限流，拒绝时返回 `Retry-After`；
+2. 作答必须属于本节计划，单题最多 2 次——既保留「改错」机会，又阻断刷 XP；
+3. 结算时长由服务端夹紧，客户端无法通过 `minutes` 虚报屏幕时间；
+4. 对话日限额收敛到唯一判定点（`_assert_chat_allowed`），离线/在线两条路径一致。
 
 **已知演示局限（必须在生产前修）**
 1. `SECRET` 默认值仅用于开发；

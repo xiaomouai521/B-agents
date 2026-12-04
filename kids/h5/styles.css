@@ -323,3 +323,20 @@ button { font-family: inherit; }
   .app { box-shadow: 0 0 60px rgba(60, 80, 70, .07); min-height: 100vh; }
   body { background: #f4efe4; }
 }
+
+/* ---------------------------------------------------------------- 离线与无障碍 */
+.offline-bar {
+  position: sticky; top: 0; z-index: 110;
+  background: #fdf0d0; color: #7a5a12; border-bottom: 1px solid #f0e2bd;
+  font-size: 12px; line-height: 1.5; text-align: center; padding: 8px 14px;
+}
+:focus-visible { outline: 3px solid rgba(62, 155, 95, .45); outline-offset: 2px; border-radius: 10px; }
+button[disabled] { cursor: default; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .001ms !important;
+  }
+}

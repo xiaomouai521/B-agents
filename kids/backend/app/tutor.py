@@ -43,6 +43,25 @@ QUESTIONS = {
 
 CHINESE_RATIO = {"sprout": 0.4, "explorer": 0.2, "pathfinder": 0.05}
 
+CJK_PAT = re.compile(r"[\u4e00-\u9fff]")
+# 儿童可能向 AI 索取/透露的敏感信息：一律不接收、不索取
+PRIVATE_PAT = re.compile(
+    r"(your|你).{0,8}(address|住址|home|家在哪|phone|电话|school|学校|full name|全名)"
+    r"|(password|密码|credit card|银行卡|id number|身份证)",
+    re.I,
+)
+# 自伤/暴力等需要转介给可信成人的信号（不做心理干预，只做安全转介）
+SENSITIVE_PAT = re.compile(
+    r"(kill myself|suicide|hurt me|be beaten|打人|被打|自杀|想死|割腕)", re.I
+)
+EMOTION_PAT = re.compile(r"(sad|scared|angry|lonely|cry|难过|害怕|生气|孤单|想哭)", re.I)
+
+SAFE_ANSWER = (
+    "I don't share or ask for private things like addresses or phone numbers. "
+    "That keeps us both safe. Let's keep talking about English and stories — what's your favorite animal?"
+)
+SAFE_ANSWER_ZH = "我不会问也不会说住址、电话这类私人信息，这样我们都安全。我们继续聊英语和故事吧。"
+
 GREETING_PAT = re.compile(r"^(hi|hello|hey|good morning|good afternoon|你好|嗨)", re.I)
 MEANING_PAT = re.compile(r"(what does .* mean|what's the meaning|什么意思|怎么读|how do you say)", re.I)
 STORY_PAT = re.compile(r"(story|故事|tell me about|讲.*故事)", re.I)
@@ -69,23 +88,104 @@ class TutorTurn:
         }
 
 
+def _question_for(band: str, history: list[dict] | None) -> str:
+    """避免连续两轮问同一个问题——孩子会立刻感觉到「这是录音」。"""
+    asked = " ".join((h.get("content") or "") for h in (history or []))
+    pool = [q for q in QUESTIONS[band] if q not in asked] or QUESTIONS[band]
+    return random.choice(pool)
+
+
+def _match_item_by_zh(text: str, level: Level) -> Item | None:
+    """孩子用中文问「苹果怎么说」时，先在当前级别里按中文释义匹配。"""
+    for item in level.all_items():
+        if item.zh and item.zh in text:
+            return item
+    for item in get_curriculum().items.values():
+        if item.zh and len(item.zh) <= 6 and item.zh in text:
+            return item
+    return None
+
+
 def _vocab_hint(level: Level, limit: int = 3) -> list[str]:
     items = [i for i in level.all_items() if i.type == "word"]
     random.shuffle(items)
     return [i.text for i in items[:limit]]
 
 
-def offline_turn(child_name: str, level: Level, message: str) -> TutorTurn:
+def offline_turn(
+    child_name: str, level: Level, message: str, history: list[dict] | None = None
+) -> TutorTurn:
     text = message.strip()
     band = level.id
     words = _vocab_hint(level, 2)
+    question = _question_for(band, history)
+
+    # ① 安全优先：隐私索取/透露 → 直接重定向，不继续教学
+    if PRIVATE_PAT.search(text):
+        return TutorTurn(
+            reply=SAFE_ANSWER,
+            reply_zh=SAFE_ANSWER_ZH,
+            target_words=["private", "safe"],
+            question="What's your favorite animal?",
+            move="acknowledge",
+        )
+
+    # ② 情绪信号：先共情与安全转介，再决定是否继续教学
+    if SENSITIVE_PAT.search(text):
+        return TutorTurn(
+            reply=(
+                "Thank you for telling me. That sounds really hard. Please tell a grown-up you trust — "
+                "a parent or a teacher — because they can help in ways I can't. I'm still here if you want to talk about something safe."
+            ),
+            reply_zh="谢谢你告诉我。请把这件事告诉信任的大人（爸爸妈妈或老师），他们能真正帮到你。",
+            target_words=["help", "safe"],
+            question="Is there a grown-up you can tell today?",
+            move="acknowledge",
+        )
+
+    if EMOTION_PAT.search(text):
+        return TutorTurn(
+            reply=(
+                "Thank you for telling me. All feelings are okay. When I feel like that, I take a slow breath and say, "
+                "'I need a minute.' Can you say that with me?"
+            ),
+            reply_zh="谢谢你告诉我，所有感受都是可以的。跟我读：「I need a minute.」",
+            target_words=["I feel", "I need a minute"],
+            question="Do you want to tell me what happened?",
+            move="acknowledge",
+        )
+
+    # ③ 中文提问：先认可「用中文想」这件事，再给一个小英语步骤
+    if CJK_PAT.search(text):
+        matched = _match_item_by_zh(text, level)
+        if matched:
+            return TutorTurn(
+                reply=(
+                    f"In English we say \"{matched.answer}\". {SCAFFOLDS[band][1]}"
+                    f"\"{_example_for(matched)}\""
+                ),
+                reply_zh=f"「{matched.zh}」的英语是 “{matched.answer}”。先跟我读，再用它说一句话。",
+                target_words=[matched.answer],
+                question="Can you use it in a sentence?",
+                move="explain",
+            )
+        return TutorTurn(
+            reply=(
+                "I understood you. Thinking in Chinese first is completely normal — that's how everyone starts. "
+                f"Let's take one small step. {question}"
+            ),
+            reply_zh="你说的话我懂。先用中文想完全没问题，我们把它拆成一个小英语句子，慢慢来。",
+            target_words=words,
+            question=question,
+            move="acknowledge",
+        )
 
     if GREETING_PAT.search(text):
         return TutorTurn(
-            reply=f"Hi {child_name}! I'm Sprout, your English buddy. I'm happy you're here. {random.choice(QUESTIONS[band])}",
+            reply=f"Hi {child_name}! I'm Sprout, your English buddy. I'm happy you're here. {question}",
             reply_zh="嗨，我是你的英语伙伴小芽。今天想聊点什么？",
             target_words=["hello", "happy"],
-            question=random.choice(QUESTIONS[band]),
+            question=question,
             move="acknowledge",
         )
 
@@ -141,11 +241,11 @@ def offline_turn(child_name: str, level: Level, message: str) -> TutorTurn:
         reply=(
             f"I hear you: \"{echo}\". {random.choice(PRAISE)} "
             f"Here's one way to say it in English: \"{SCAFFOLDS[band][1]}I like it because it's fun.\" "
-            f"{random.choice(QUESTIONS[band])}"
+            f"{question}"
         ),
         reply_zh="我先重复你说的，再给你一个更地道的说法。试着把最后一句说出来。",
         target_words=words,
-        question=random.choice(QUESTIONS[band]),
+        question=question,
         move="elicit",
     )
 

@@ -342,9 +342,12 @@ async function renderToday() {
 
 /* ------------------------------------------------------------------ 上课 */
 async function startLesson(kind) {
+  store.lesson = null;          // 避免上一次的会话状态串到今天
+  store.answering = false;
   app.innerHTML = `<div class="lesson-wrap"><div class="card" style="margin-top:40px;text-align:center"><div style="font-size:44px">🌱</div><p class="muted">正在为你组课…</p></div></div>`;
   try {
     const session = await api("/lesson/start", { method: "POST", body: { kind } });
+    if (session.review_fallback) toast("今天没有到期的复习，先上一节新课");
     store.lesson = {
       ...session,
       idx: 0,
@@ -384,9 +387,9 @@ function renderLessonItem() {
   app.innerHTML = `
     <div class="lesson-wrap">
       <div class="lesson-head">
-        <button class="icon-btn" id="quitLesson">←</button>
+        <button class="icon-btn" id="quitLesson" aria-label="退出本节">←</button>
         <div class="dots">${lessonProgress(lesson)}</div>
-        <span class="pill">${lesson.idx + 1}/${lesson.items.length}</span>
+        <span class="pill">${lesson.kind === "review" ? "复习" : "新课"} ${lesson.idx + 1}/${lesson.items.length}</span>
       </div>
 
       <div class="qcard">
@@ -396,7 +399,7 @@ function renderLessonItem() {
              <div class="q-en">${esc(item.answer)}</div>`
           : `<div class="q-en">${esc(item.answer)}</div>`}
         <p class="q-hint">${mode === "speak" ? "听一听，然后大声跟读" : mode === "type" ? "听一听，把它拼出来" : "听一听，选出你听到的"}</p>
-        <button class="speak-btn" id="playItem" aria-label="播放">🔊</button>
+        <button class="speak-btn" id="playItem" aria-label="播放读音">🔊</button>
       </div>
 
       ${
@@ -421,13 +424,15 @@ function renderLessonItem() {
             </div>`
       }
 
-      <div class="feedback-bar" id="feedbackBar"></div>
+      <div class="feedback-bar" id="feedbackBar" role="status" aria-live="polite"></div>
     </div>`;
 
   $("#playItem").onclick = () => speak(item.answer, accent);
   setTimeout(() => speak(item.answer, accent), 260);
   $("#quitLesson").onclick = () => {
-    if (confirm("先休息一下？进度会保留在这一节。")) location.hash = "#/today";
+    if (!confirm("先休息一下？这一节会重新开始，今天已经答对的题都算数。")) return;
+    store.lesson = null;
+    location.hash = "#/today";
   };
 
   const submit = (response, mode2) => answerItem(item, response, mode2);
@@ -483,6 +488,8 @@ function renderSpeakFallback(item, submit) {
 }
 
 async function answerItem(item, response, mode) {
+  if (store.answering) return;
+  store.answering = true;
   const lesson = store.lesson;
   const latency = Date.now() - lesson.itemStart;
   let fb;
@@ -492,6 +499,7 @@ async function answerItem(item, response, mode) {
       body: { item_id: item.id, response, mode, latency_ms: latency, hint_used: false },
     });
   } catch (err) {
+    store.answering = false;
     return toast(err.message);
   }
   lesson.results.push(fb);
@@ -542,6 +550,8 @@ async function finishLesson() {
     location.hash = "#/today";
     return;
   }
+  store.lesson = null;
+  store.answering = false;
   celebrate();
   speak("Great job! You learned something new today.", store.me?.child.level.accent);
   app.innerHTML = `
@@ -965,6 +975,23 @@ async function router() {
   }
 }
 
+function updateOnline() {
+  let bar = document.getElementById("offlineBar");
+  if (navigator.onLine) {
+    bar?.remove();
+    return;
+  }
+  if (bar) return;
+  bar = document.createElement("div");
+  bar.id = "offlineBar";
+  bar.className = "offline-bar";
+  bar.textContent = "现在是离线状态：已经打开的页面还能看，作答会在联网后重试。";
+  document.body.appendChild(bar);
+}
+
+window.addEventListener("online", updateOnline);
+window.addEventListener("offline", updateOnline);
 window.addEventListener("hashchange", router);
 loadStore();
+updateOnline();
 router();
