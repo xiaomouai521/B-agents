@@ -1,7 +1,7 @@
 /* 星芽英语 Service Worker：缓存应用外壳，让「已打开的页面」在断网时还能用。
    原则：绝不缓存带鉴权的 API 响应，避免把别的孩子的数据留在设备上。 */
-const CACHE = "starsproud-shell-v1";
-const SHELL = ["/", "/index.html", "/styles.css", "/app.js", "/manifest.webmanifest", "/assets/icon.svg"];
+const CACHE = "starsproud-shell-v3";
+const SHELL = ["/", "/manifest.webmanifest", "/assets/icon.svg"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -38,6 +38,22 @@ self.addEventListener("fetch", (event) => {
             headers: { "Content-Type": "application/json" },
           })
       )
+    );
+    return;
+  }
+
+  // 导航请求：网络优先，保证发版后第一次刷新就能拿到新 HTML（离线时回落到缓存）
+  if (req.mode === "navigate") {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res && res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put("/", copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match("/").then((hit) => hit || caches.match("/index.html")))
     );
     return;
   }

@@ -556,3 +556,20 @@ def test_srs_tolerates_naive_due_at():
     card = Card(stability=2.0, difficulty=5.0, reps=2, lapses=0, due_at="2026-01-01T00:00:00")
     updated = review(card, 3)
     assert updated.due_at and updated.stability >= card.stability
+
+
+def test_h5_hidden_overlay_cannot_swallow_all_clicks():
+    """回归：.sheet-layer 自带 display:grid 会覆盖 [hidden]，变成透明全屏遮罩。
+
+    jsdom 里点击是程序触发的、不经过命中测试，所以只能靠这条静态断言守住。
+    """
+    import pathlib
+
+    h5 = pathlib.Path(__file__).resolve().parents[2] / "h5"
+    css = (h5 / "styles.css").read_text(encoding="utf-8")
+    js = (h5 / "app.js").read_text(encoding="utf-8")
+
+    assert "[hidden] { display: none !important; }" in css
+    assert "guardOverlay" in js          # 旧缓存 CSS 下的兜底自检
+    assert "showSheet(layer)" in js      # 弹层显隐统一走 helper
+    assert "hideSheet(layer)" in js

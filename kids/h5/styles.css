@@ -33,6 +33,10 @@ body {
   min-height: 100vh;
   overscroll-behavior-y: none;
 }
+/* 关键：.sheet-layer 自己设了 display:grid，会覆盖浏览器对 [hidden] 的默认 display:none，
+   结果是一个「透明的全屏弹层」永远存在、吞掉页面上所有点击。这里全局兜底。 */
+[hidden] { display: none !important; }
+
 body::before {
   /* 极轻的纸纹，避免大面积纯色显得廉价 */
   content: "";
@@ -347,4 +351,15 @@ button[disabled] { cursor: default; }
     animation-iteration-count: 1 !important;
     transition-duration: .001ms !important;
   }
+}
+
+.fatal-bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 200;
+  display: flex; align-items: center; gap: 10px; justify-content: space-between;
+  padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+  background: #2a3531; color: #fff; font-size: 12.5px; line-height: 1.5;
+}
+.fatal-bar button {
+  flex: none; border: 0; border-radius: 10px; padding: 8px 12px;
+  background: #fff; color: #22302a; font-size: 12.5px; font-weight: 700;
 }

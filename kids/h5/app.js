@@ -775,7 +775,10 @@ function qWrite(list) {
   localStorage.setItem(QUEUE_KEY, JSON.stringify(list.slice(-200)));
 }
 function uid() {
-  return (crypto.randomUUID && crypto.randomUUID()) || `evt-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  try {
+    if (window.crypto?.randomUUID) return window.crypto.randomUUID();
+  } catch (_) {}
+  return `evt-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 function queueAdd(evt) {
   const q = qRead();
@@ -966,9 +969,26 @@ async function renderGarden() {
   bindTabs();
 }
 
+function showSheet(layer) {
+  layer.hidden = false;
+  layer.style.display = "grid";
+}
+
+function hideSheet(layer) {
+  layer.hidden = true;
+  layer.style.display = "none";
+}
+
+/** 兜底自检：弹层若因旧缓存 CSS 没被 hidden 隐藏，会变成透明全屏遮罩吞掉所有点击。 */
+function guardOverlay() {
+  const sheet = document.getElementById("sheet");
+  if (!sheet || !sheet.hidden) return;
+  if (getComputedStyle(sheet).display !== "none") sheet.style.display = "none";
+}
+
 function openIntentionSheet(current) {
   const layer = $("#sheet");
-  layer.hidden = false;
+  showSheet(layer);
   layer.innerHTML = `
     <div class="sheet-mask"></div>
     <div class="sheet">
@@ -982,15 +1002,15 @@ function openIntentionSheet(current) {
       </div>
       <p class="tiny muted" style="margin-top:14px">允许中断：每周有 1 次「自动补签」，断了也不会清零。连续性重要，但不该用焦虑换。</p>
     </div>`;
-  layer.querySelector(".sheet-mask").onclick = () => (layer.hidden = true);
-  $("#cancelI").onclick = () => (layer.hidden = true);
+  layer.querySelector(".sheet-mask").onclick = () => hideSheet(layer);
+  $("#cancelI").onclick = () => hideSheet(layer);
   $("#saveI").onclick = async () => {
     try {
       await api("/habits/intention", {
         method: "POST",
         body: { cue: $("#iCue").value.trim() || "晚饭后", time_of_day: $("#iTime").value, days: [0, 1, 2, 3, 4, 5, 6] },
       });
-      layer.hidden = true;
+      hideSheet(layer);
       toast("计划已保存，今晚就开始");
       renderGarden();
     } catch (err) {
@@ -1296,13 +1316,38 @@ window.addEventListener("hashchange", router);
 
 if (navigator.serviceWorker && navigator.serviceWorker.register) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch(() => {
-      /* 预览环境/非安全上下文可能禁用 SW，不影响功能 */
-    });
+    navigator.serviceWorker
+      .register("/sw.js")
+      .then((reg) => {
+        reg.update?.();
+        // 新版本接管后自动刷新一次，避免用户一直看着旧缓存的界面
+        navigator.serviceWorker.addEventListener("controllerchange", () => {
+          if (sessionStorage.getItem("starsproud.sw-reloaded")) return;
+          sessionStorage.setItem("starsproud.sw-reloaded", "1");
+          location.reload();
+        });
+      })
+      .catch(() => {
+        /* 预览环境/非安全上下文可能禁用 SW，不影响功能 */
+      });
   });
 }
 
+/* 出错不要静默失败：把错误显示在页面上，而不是让按钮「点了没反应」 */
+function showFatal(message) {
+  if (document.getElementById("fatalBar")) return;
+  const bar = document.createElement("div");
+  bar.id = "fatalBar";
+  bar.className = "fatal-bar";
+  bar.innerHTML = `<span>页面遇到一点问题：${esc(message.slice(0, 120))}</span><button id="fatalReload">重新加载</button>`;
+  document.body.appendChild(bar);
+  bar.querySelector("#fatalReload").onclick = () => location.reload();
+}
+window.addEventListener("error", (e) => showFatal(e.message || "脚本错误"));
+window.addEventListener("unhandledrejection", (e) => showFatal(String((e.reason && e.reason.message) || e.reason || "请求失败")));
+
 loadStore();
+guardOverlay();
 updateOnline();
 checkPronounceStatus();
 flushQueue();
