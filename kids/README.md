@@ -6,7 +6,7 @@
 <p>
 <img alt="ages" src="https://img.shields.io/badge/ages-3--12-3E9B5F" />
 <img alt="cefr" src="https://img.shields.io/badge/CEFR-Pre--A1%20→%20A2-5AA9E6" />
-<img alt="tests" src="https://img.shields.io/badge/tests-43%20passing-3E9B5F" />
+<img alt="tests" src="https://img.shields.io/badge/tests-45%20passing-3E9B5F" />
 <img alt="deps" src="https://img.shields.io/badge/offline--first-no%20API%20key%20needed-F5B93E" />
 </p>
 
@@ -47,7 +47,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8080
 跑测试：
 
 ```bash
-cd kids/backend && pytest -q     # 43 passed
+cd kids/backend && pytest -q     # 45 passed
 ```
 
 ---
@@ -179,7 +179,7 @@ curl -X POST localhost:8080/api/v1/lesson/start -H "Authorization: Bearer $CHILD
 - 离线 AI 导师 + 在线 LLM 适配 + 发音提示 + 故事生成
 - 家长总览 / 周报 / 目标设置 / 隐私说明
 - 反滥用守卫：限流、会话内题目校验、单题作答上限、时长夹紧
-- H5（含 Service Worker 离线缓存）+ React Native 客户端 + 43 个后端测试
+- H5（含 Service Worker 离线缓存）+ React Native 客户端 + 45 个后端测试
 
 **明确未做（生产前必须补）**
 - 监护人同意流程、隐私政策/用户协议

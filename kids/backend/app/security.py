@@ -12,7 +12,7 @@ import json
 import time
 from typing import Any
 
-from fastapi import Header, HTTPException
+from fastapi import Header, HTTPException, Request
 
 from .config import settings
 
@@ -55,10 +55,27 @@ def decode_token(token: str) -> dict[str, Any]:
         raise HTTPException(status_code=401, detail="登录状态已失效，请重新进入")
 
 
-def current_principal(authorization: str | None = Header(default=None)) -> dict[str, Any]:
-    if not authorization or not authorization.lower().startswith("bearer "):
+def current_principal(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_starsprout_token: str | None = Header(default=None, alias="X-StarSprout-Token"),
+) -> dict[str, Any]:
+    """三种取令牌的方式，按可信度排序。
+
+    - Authorization: Bearer …（标准做法）
+    - X-StarSprout-Token（个别预览代理会剥掉 Authorization，但放行自定义头）
+    - ?t=…（最后的兜底：有些代理会过滤所有非白名单请求头，只有 URL 一定透传）
+    """
+    token = ""
+    if authorization and authorization.lower().startswith("bearer "):
+        token = authorization.split(" ", 1)[1].strip()
+    if not token and x_starsprout_token:
+        token = x_starsprout_token.strip()
+    if not token:
+        token = (request.query_params.get("t") or "").strip()
+    if not token:
         raise HTTPException(status_code=401, detail="缺少访问令牌")
-    return decode_token(authorization.split(" ", 1)[1].strip())
+    return decode_token(token)
 
 
 def require_parent(principal: dict[str, Any] = None) -> dict[str, Any]:  # type: ignore[assignment]

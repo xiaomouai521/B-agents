@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -43,6 +43,24 @@ app.add_middleware(
 @app.get("/api/v1/health")
 def health() -> dict:
     return {"ok": True, "app": "starsproud-kids", "llm": "online" if settings.llm_api_key else "offline"}
+
+
+@app.get("/api/v1/health/echo")
+def echo(request: Request) -> dict:
+    """排障用：回显「服务端到底收到了哪些请求头」。
+
+    预览代理/反代有时会过滤 Authorization，这个接口能一眼看出来，且不泄露具体值。
+    """
+    names = sorted(k.lower() for k in request.headers.keys())
+    auth = request.headers.get("authorization") or ""
+    custom = request.headers.get("x-starsprout-token") or ""
+    return {
+        "headers": names,
+        "has_authorization": bool(auth),
+        "authorization_scheme": auth.split(" ", 1)[0].lower() if auth else None,
+        "has_custom_token": bool(custom),
+        "has_query_token": bool(request.query_params.get("t")),
+    }
 
 
 app.include_router(router, prefix=settings.api_prefix)

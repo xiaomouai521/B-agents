@@ -573,3 +573,27 @@ def test_h5_hidden_overlay_cannot_swallow_all_clicks():
     assert "guardOverlay" in js          # 旧缓存 CSS 下的兜底自检
     assert "showSheet(layer)" in js      # 弹层显隐统一走 helper
     assert "hideSheet(layer)" in js
+
+
+def test_token_accepted_from_custom_header_and_query(client, child):
+    """预览代理可能剥掉 Authorization：自定义头与 URL 参数都必须能鉴权。"""
+    r = client.get("/api/v1/me", headers={"X-StarSprout-Token": child["token"]})
+    assert r.status_code == 200, r.text
+
+    r = client.get(f"/api/v1/me?t={child['token']}")
+    assert r.status_code == 200, r.text
+
+    r = client.post(
+        "/api/v1/children",
+        json={"name": "Dad", "age": 7, "daily_goal": 12},
+        headers={"X-StarSprout-Token": child["family"]["token"]},
+    )
+    assert r.status_code == 200, r.text
+
+
+def test_echo_endpoint_reports_headers(client):
+    r = client.get("/api/v1/health/echo", headers={"X-StarSprout-Token": "abc"})
+    body = r.json()
+    assert r.status_code == 200
+    assert body["has_custom_token"] is True
+    assert "x-starsprout-token" in body["headers"]

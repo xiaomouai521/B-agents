@@ -24,24 +24,33 @@ function loadStore() {
   } catch (_) {}
 }
 function saveStore() {
-  const { token, parentToken, role, child, familyCode } = store;
-  localStorage.setItem(LS_KEY, JSON.stringify({ token, parentToken, role, child, familyCode }));
+  const { token, parentToken, role, child, familyCode, authViaQuery } = store;
+  try {
+    localStorage.setItem(LS_KEY, JSON.stringify({ token, parentToken, role, child, familyCode, authViaQuery }));
+  } catch (_) {
+    /* 无痕模式 / 沙箱 iframe 可能禁用 localStorage，不影响本次会话 */
+  }
 }
 
 function esc(str = "") {
   return String(str).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
-async function api(path, { method = "GET", body, token } = {}) {
+async function api(path, { method = "GET", body, token, retry = true } = {}) {
   const useToken = token ?? (store.role === "parent" ? store.parentToken : store.token);
+  const headers = { "Content-Type": "application/json" };
+  if (useToken) {
+    headers.Authorization = `Bearer ${useToken}`;
+    // 有些预览代理会过滤 Authorization，自定义头一般能过
+    headers["X-StarSprout-Token"] = useToken;
+  }
+  // 兜底模式：URL 参数一定透传（首次遇到 401 才会自动切换）
+  const url = API + path + (useToken && store.authViaQuery ? `${path.includes("?") ? "&" : "?"}t=${encodeURIComponent(useToken)}` : "");
   let res;
   try {
-    res = await fetch(API + path, {
+    res = await fetch(url, {
       method,
-      headers: {
-        "Content-Type": "application/json",
-        ...(useToken ? { Authorization: `Bearer ${useToken}` } : {}),
-      },
+      headers,
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch (_) {
@@ -52,6 +61,11 @@ async function api(path, { method = "GET", body, token } = {}) {
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
+    if (res.status === 401 && useToken && retry) {
+      // 代理把令牌头剥掉了：切到 URL 参数模式重试一次
+      store.authViaQuery = true;
+      return api(path, { method, body, token: useToken, retry: false });
+    }
     if (res.status === 401) {
       store.token = null;
       store.role = null;
@@ -219,7 +233,8 @@ function renderOnboard(mode = "new") {
         celebrate();
         location.hash = "#/today";
       } catch (err) {
-        toast(err.message);
+        const hint = err.status === 401 ? "（登录令牌没能送到服务器，请刷新页面再试）" : "";
+        toast(err.message + hint);
       }
     };
   } else {
