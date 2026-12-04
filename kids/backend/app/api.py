@@ -396,6 +396,16 @@ def parent_report(child_id: str, p: dict = Depends(_parent)) -> dict:
     return svc.weekly_report(child_id)
 
 
+class AgeIn(BaseModel):
+    age: int = Field(ge=3, le=12)
+
+
+@router.post("/parent/children/{child_id}/age")
+def parent_set_age(child_id: str, body: AgeIn, p: dict = Depends(_parent)) -> dict:
+    _own_child(p["family_id"], child_id)
+    return {"child": svc.update_child_age(child_id, body.age)}
+
+
 @router.post("/parent/children/{child_id}/goal")
 def parent_goal(child_id: str, body: GoalIn, p: dict = Depends(_parent)) -> dict:
     _own_child(p["family_id"], child_id)

@@ -813,3 +813,28 @@ def test_me_exposes_remaining_chat_quota(client, child):
     assert body["plan"] == "free"
     assert body["quota"]["chat"]["limit"] == PLANS["free"]["quota"]["chat"]
     assert body["quota"]["chat"]["left"] == PLANS["free"]["quota"]["chat"]
+
+
+def test_parent_can_advance_child_level(client, child):
+    """孩子过生日后要能升到下一级，且不清空已有进度。"""
+    h = auth(child["family"]["token"])
+    before = client.get("/api/v1/me", headers=auth(child["token"])).json()
+    r = client.post(f"/api/v1/parent/children/{child['id']}/age", headers=h, json={"age": 9})
+    assert r.status_code == 200, r.text
+    assert r.json()["child"]["level_id"] == "pathfinder"
+
+    after = client.get("/api/v1/me", headers=auth(child["token"])).json()
+    assert after["child"]["level"]["id"] == "pathfinder"
+    assert after["progress"]["xp"] >= before["progress"]["xp"]
+
+    bad = client.post(f"/api/v1/parent/children/{child['id']}/age", headers=h, json={"age": 15})
+    assert bad.status_code == 422
+
+
+def test_child_token_cannot_change_own_level(client, child):
+    r = client.post(
+        f"/api/v1/parent/children/{child['id']}/age",
+        headers=auth(child["token"]),
+        json={"age": 12},
+    )
+    assert r.status_code == 403

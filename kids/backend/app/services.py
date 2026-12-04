@@ -109,6 +109,21 @@ def get_child(child_id: str) -> dict:
     return child
 
 
+def update_child_age(child_id: str, age: int) -> dict:
+    """孩子长大一年后要能升到下一级——否则 A1 内容会跟着他到 12 岁。
+
+    只改年龄与级别，保留 XP、连续天数与已掌握记录：升级不是重来。
+    """
+    if not 3 <= age <= 12:
+        raise HTTPException(status_code=400, detail="目前支持 3-12 岁")
+    level = cur.level_for_age(age)
+    with tx() as conn:
+        conn.execute(
+            "UPDATE children SET age=?, level_id=? WHERE id=?", (age, level.id, child_id)
+        )
+    return get_child(child_id)
+
+
 def list_children(family_id: str) -> list[dict]:
     with tx() as conn:
         return q(conn, "SELECT * FROM children WHERE family_id = ? ORDER BY created_at", (family_id,))

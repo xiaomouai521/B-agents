@@ -264,6 +264,39 @@ function renderOnboard(mode = "new") {
           location.hash = "#/parent";
           return;
         }
+        const enter = async (childId) => {
+          const picked = await api(`/children/${childId}/select`, { method: "POST", token: fam.token });
+          store.token = picked.token;
+          store.role = "child";
+          store.child = picked.child;
+          saveStore();
+          location.hash = "#/today";
+        };
+        if (kids.length > 1) {
+          // 兄弟姐妹共用一台平板：必须由孩子自己选，而不是默认第一个
+          app.innerHTML = `<div class="onboard">
+            <div class="brand">StarSprout · 星芽英语</div>
+            <h1 class="brand-title">今天是谁在学？</h1>
+            <div class="card">
+              ${kids
+                .map(
+                  (k) => `<button class="btn ghost block" data-pick="${esc(k.id)}" style="margin-bottom:10px">
+                    ${esc(k.name)} · ${k.age} 岁</button>`
+                )
+                .join("")}
+            </div>
+            <button class="btn ghost block" id="toParentArea">家长区</button>
+          </div>`;
+          app.querySelectorAll("[data-pick]").forEach((b) => {
+            b.onclick = () => enter(b.dataset.pick).catch((err) => toast(err.message));
+          });
+          $("#toParentArea").onclick = () => {
+            store.role = "parent";
+            saveStore();
+            location.hash = "#/parent";
+          };
+          return;
+        }
         const picked = await api(`/children/${kids[0].id}/select`, { method: "POST", token: fam.token });
         store.token = picked.token;
         store.role = "child";
@@ -1701,6 +1734,8 @@ async function renderParent() {
         <button class="chip" id="addKid">＋ 添加孩子</button>
       </div>
 
+      <button class="btn soft small" id="startAsKid" style="margin-bottom:12px">用 ${esc(kid.child.name)} 的身份开始学习 →</button>
+
       <div class="card">
         <h3 class="card-title">今天 <small>地板值 ${kid.habit.goal_minutes} 分钟</small></h3>
         <div class="grid-3">
@@ -1793,6 +1828,13 @@ async function renderParent() {
           </div>
         </div>
         <p class="tiny muted" style="margin:10px 0 0">建议 3-5 岁 5-8 分钟，6-8 岁 10-15 分钟，9-12 岁 15-20 分钟。短而稳定优于长而偶发。</p>
+        <div class="divider" style="margin:16px 0 12px">孩子长大了</div>
+        <div class="row" style="gap:6px;flex-wrap:wrap">
+          ${[3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+            .map((a) => `<button class="chip ${kid.child.age === a ? "active" : ""}" data-age="${a}">${a}</button>`)
+            .join("")}
+        </div>
+        <p class="tiny muted" style="margin:10px 0 0">改年龄会把内容切到对应级别（3-5 小芽 / 6-8 探索者 / 9-12 远行者），XP、连续天数与已掌握内容都保留。</p>
       </div>
 
       <div class="note">
@@ -1808,6 +1850,25 @@ async function renderParent() {
     </div>
     ${tabbar("parent")}`;
 
+  app.querySelectorAll("[data-age]").forEach((b) => {
+    b.onclick = async () => {
+      const age = Number(b.dataset.age);
+      if (age === kid.child.age) return;
+      try {
+        await api(`/parent/children/${kid.child.id}/age`, {
+          method: "POST",
+          token: store.parentToken,
+          body: { age },
+        });
+        const levelName = age <= 5 ? "小芽 Pre-A1" : age <= 8 ? "探索者 A1" : "远行者 A2";
+        toast(`已切到 ${levelName}`);
+        store.me = null;
+        renderParent();
+      } catch (err) {
+        toast(err.message);
+      }
+    };
+  });
   app.querySelectorAll("[data-goal]").forEach((b) => {
     b.onclick = async () => {
       try {
@@ -1819,6 +1880,19 @@ async function renderParent() {
       }
     };
   });
+  $("#startAsKid").onclick = async () => {
+    try {
+      const picked = await api(`/children/${kid.child.id}/select`, { method: "POST", token: store.parentToken });
+      store.token = picked.token;
+      store.child = picked.child;
+      store.role = "child";
+      store.me = null;
+      saveStore();
+      location.hash = "#/today";
+    } catch (err) {
+      toast(err.message);
+    }
+  };
   $("#kidSwitch")?.addEventListener("click", (e) => {
     const add = e.target.closest("#addKid");
     if (add) return openAddChild();

@@ -6,7 +6,7 @@
 <p>
 <img alt="ages" src="https://img.shields.io/badge/ages-3--12-3E9B5F" />
 <img alt="cefr" src="https://img.shields.io/badge/CEFR-Pre--A1%20→%20A2-5AA9E6" />
-<img alt="tests" src="https://img.shields.io/badge/tests-54%20passing-3E9B5F" />
+<img alt="tests" src="https://img.shields.io/badge/tests-65%20passing-3E9B5F" />
 <img alt="deps" src="https://img.shields.io/badge/offline--first-no%20API%20key%20needed-F5B93E" />
 </p>
 
@@ -56,7 +56,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8080
 跑测试：
 
 ```bash
-cd kids/backend && pytest -q     # 54 passed
+cd kids/backend && pytest -q     # 65 passed
 ```
 
 ---
@@ -187,12 +187,12 @@ curl -X POST localhost:8080/api/v1/lesson/start -H "Authorization: Bearer $CHILD
 - XP / 金币 / 连续（含补签）/ 花园 / 徽章 / 日周任务
 - AI 导师：离线规则引擎 + 在线 LLM 适配 + 安全分支；故事生成；每日卡片
 - 发音：文本级评测（离线）+ 可选音素级评测（Azure），失败自动降级；音素分数进家长趋势
-- 家长：总览 / 周报 / 目标设置 / 口语趋势 / 多孩子切换与建档 / 数据导出 / 彻底删除
+- 家长：总览 / 周报 / 目标设置 / 年龄与级别调整 / 口语趋势 / 多孩子切换与建档 / 数据导出 / 彻底删除
 - 变现：Free / Plus ¥199 年 / Family ¥399 年 + 配额门控（沙箱下单，接商户号即可真实扣款）
 - 合规（工程侧）：建档强制监护人同意、结构化隐私说明、可携带与可删除
 - 反滥用：限流、会话内题目校验、单步作答上限、时长夹紧、幂等重放
 - 可观测性：`/api/v1/metrics`（请求量 / 5xx / 429 / 最慢路由）
-- H5（Service Worker 离线缓存 + 作答队列）+ React Native 客户端源码 + **54 个后端测试**
+- H5（Service Worker 离线缓存 + 作答队列 + 读物缓存）+ React Native 客户端源码 + **65 个后端测试**
 
 **明确未做（生产前必须补）**
 - 法务材料与备案（教育 App 备案、算法备案、隐私政策律师意见）
