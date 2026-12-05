@@ -140,6 +140,32 @@ CREATE TABLE IF NOT EXISTS chat_messages (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS story_events (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  child_id   TEXT NOT NULL,
+  story_id   TEXT NOT NULL,
+  day        TEXT NOT NULL,
+  correct    INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_story_day ON story_events(child_id, story_id, day);
+
+CREATE TABLE IF NOT EXISTS app_config (
+  key        TEXT PRIMARY KEY,
+  value      TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS redeem_codes (
+  code       TEXT PRIMARY KEY,
+  plan       TEXT NOT NULL,
+  days       INTEGER NOT NULL,
+  note       TEXT NOT NULL DEFAULT '',
+  used_by    TEXT,
+  used_at    TEXT,
+  created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS stories (
   id         TEXT PRIMARY KEY,
   child_id   TEXT NOT NULL,

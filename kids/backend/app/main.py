@@ -16,8 +16,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from .admin_api import router as admin_router
 from .api import router
-from .config import H5_DIR, settings
+from .config import ADMIN_DIR, H5_DIR, settings
 from .db import init_db
 
 @asynccontextmanager
@@ -128,6 +129,16 @@ def echo(request: Request) -> dict:
 
 
 app.include_router(router, prefix=settings.api_prefix)
+app.include_router(admin_router, prefix=settings.api_prefix + "/admin", tags=["admin"])
+
+# 运营后台：/admin 是独立静态页，不走孩子端 SPA（路由必须先于 catch-all 注册）
+if ADMIN_DIR.exists():
+    app.mount("/admin/static", StaticFiles(directory=ADMIN_DIR), name="admin-static")
+
+    @app.get("/admin", include_in_schema=False)
+    def admin_page() -> FileResponse:
+        return FileResponse(ADMIN_DIR / "index.html")
+
 
 if H5_DIR.exists():
     if (H5_DIR / "assets").exists():

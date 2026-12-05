@@ -15,6 +15,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent          # kids/backend
 KIDS_DIR = BASE_DIR.parent                                  # kids
 SEED_DIR = BASE_DIR / "seed"
 H5_DIR = KIDS_DIR / "h5"
+ADMIN_DIR = KIDS_DIR / "admin"
 DATA_DIR = Path(os.getenv("STARSPROUT_DATA_DIR", BASE_DIR / "data"))
 
 
@@ -44,6 +45,9 @@ class Settings:
     max_daily_minutes: int = int(os.getenv("STARSPROUT_MAX_DAILY_MINUTES", "30"))
     # 对话/故事/档案的日配额已改由 app/billing.py 按套餐给出（免费的 20 轮
     # 与「不无限陪伴」的定位相矛盾，也会烧掉评测用的 token 预算）。
+    # 运营后台密码：只用于换取 admin 令牌，不参与任何业务逻辑
+    admin_password: str = os.getenv("STARSPROUT_ADMIN_PASSWORD", "starsprout-admin")
+
     rate_limit_enabled: bool = os.getenv("STARSPROUT_RATELIMIT", "1").lower() not in ("0", "false", "off", "no")
     # 单节课内同一题目的最大作答次数（防止刷 XP，同时允许一次改错机会）
     max_attempts_per_item: int = int(os.getenv("STARSPROUT_MAX_ATTEMPTS", "2"))

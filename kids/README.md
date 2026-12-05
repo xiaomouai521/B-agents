@@ -6,7 +6,7 @@
 <p>
 <img alt="ages" src="https://img.shields.io/badge/ages-3--12-3E9B5F" />
 <img alt="cefr" src="https://img.shields.io/badge/CEFR-Pre--A1%20→%20A2-5AA9E6" />
-<img alt="tests" src="https://img.shields.io/badge/tests-65%20passing-3E9B5F" />
+<img alt="tests" src="https://img.shields.io/badge/tests-75%20passing-3E9B5F" />
 <img alt="deps" src="https://img.shields.io/badge/offline--first-no%20API%20key%20needed-F5B93E" />
 </p>
 
@@ -21,7 +21,8 @@
 - **西方教育理念真的落到代码里**：Can-do 目标、ZPD 支架、成长型思维话术、形成性评价、SEL、全球公民——每一项都能在代码里指到具体行。
 - **家长看得懂**：每周一页，3 条亮点 + 1 个观察 + 1 个「在家就能玩」的动作，外加音素级口语趋势（`θ` 一直不稳这种具体结论）。
 - **读完要理解**：11 篇解码读物，每篇 1 道 detail/inference 题，答错给中文解析。
-- **故事能听**：4 个主题一键生成，自动朗读 + 延伸问题；离线也能重读读过的读物。
+- **故事能听**：12 篇人工分级故事（3-5 岁 40 词、9-12 岁 120 词，读完有理解题），
+  外加 AI 现场生成；离线也能重读读过的读物。
 - **合规做在工程里**：建档强制监护人同意，隐私说明可查，数据可导出、可彻底删除，发音只存分数不存录音。
 - **付费只为自己会烧钱的部分**：AI 对话、故事、音素评测、档案数有配额；课程/复习/花园/读物永不限量。
 
@@ -48,7 +49,8 @@ uvicorn app.main:app --host 0.0.0.0 --port 8080
 | http://localhost:8080/#/reader | 解码读物（读完回答理解题） |
 | http://localhost:8080/#/privacy | 隐私说明（家长与孩子都能看懂） |
 | http://localhost:8080/#/plans | 订阅页（三档对比、沙箱下单、订单记录） |
-| http://localhost:8080/#/story | 故事屏（4 个主题、自动朗读、延伸问题） |
+| http://localhost:8080/#/story | 故事书架（12 篇分级故事 + 理解题）与 AI 新故事 |
+| http://localhost:8080/admin | 运营后台（用户/订单/订阅/兑换码/模型/统计，密码 `starsprout-admin`） |
 
 > 首次进入：输入小名 → 选年龄 → 设 4 位 PIN → 勾选监护人同意 → 立刻开始第一节课。
 > 家长区在底部「家长」Tab，用同一个 PIN 进入。
@@ -56,7 +58,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8080
 跑测试：
 
 ```bash
-cd kids/backend && pytest -q     # 65 passed
+cd kids/backend && pytest -q     # 75 passed
 ```
 
 ---
@@ -189,10 +191,11 @@ curl -X POST localhost:8080/api/v1/lesson/start -H "Authorization: Bearer $CHILD
 - 发音：文本级评测（离线）+ 可选音素级评测（Azure），失败自动降级；音素分数进家长趋势
 - 家长：总览 / 周报 / 目标设置 / 年龄与级别调整 / 口语趋势 / 多孩子切换与建档 / 数据导出 / 彻底删除
 - 变现：Free / Plus ¥199 年 / Family ¥399 年 + 配额门控（沙箱下单，接商户号即可真实扣款）
+- 运营后台 `/admin`：用户管理、订单、订阅人工开通、兑换码、大模型配置、统计
 - 合规（工程侧）：建档强制监护人同意、结构化隐私说明、可携带与可删除
 - 反滥用：限流、会话内题目校验、单步作答上限、时长夹紧、幂等重放
 - 可观测性：`/api/v1/metrics`（请求量 / 5xx / 429 / 最慢路由）
-- H5（Service Worker 离线缓存 + 作答队列 + 读物缓存）+ React Native 客户端源码 + **65 个后端测试**
+- H5（Service Worker 离线缓存 + 作答队列 + 读物缓存）+ React Native 客户端源码 + **75 个后端测试**
 
 **明确未做（生产前必须补）**
 - 法务材料与备案（教育 App 备案、算法备案、隐私政策律师意见）

@@ -98,10 +98,15 @@ def test_tutor_pronunciation_feedback(client, child):
     assert body["tips"], "汉语母语者 th 误读应给出具体提示"
 
 
-def test_story_personalised(client, child):
+def test_story_has_readable_content(client, child):
+    """故事必须有真内容：多段正文 + 生词 + 理解题，而不是一句模板。"""
     body = client.post("/api/v1/tutor/story", headers=auth(child["token"]),
                        json={"theme": "space"}).json()
-    assert "Lily" in body["text"]
+    assert body["source"] in ("library", "llm")
+    assert len(body["paragraphs"]) >= 2
+    assert len(body["text"].split()) >= 30
+    assert body["title"] and body["title_zh"]
+    assert body["questions"] and "options" in body["questions"][0]
     assert len(body["followups"]) == 3
 
 
@@ -838,3 +843,147 @@ def test_child_token_cannot_change_own_level(client, child):
         json={"age": 12},
     )
     assert r.status_code == 403
+
+
+# ---------------------------------------------------------------- 本轮：故事库 / 运营后台 / 兑换码
+def test_story_shelf_lists_level_stories(client, child):
+    h = auth(child["token"])
+    data = client.get("/api/v1/stories", headers=h).json()
+    assert data["level"] == "explorer"
+    assert len(data["stories"]) == 4
+    assert {s["theme"] for s in data["stories"]} == {"adventure", "animals", "space", "bedtime"}
+    assert data["themes"][0]["label"]
+
+
+def test_story_detail_hides_answers_and_has_content(client, child):
+    h = auth(child["token"])
+    st = client.get("/api/v1/stories/st-map", headers=h).json()
+    assert len(st["paragraphs"]) >= 3
+    assert st["word_count"] > 60
+    assert st["glossary"] and st["glossary"][0]["zh"]
+    assert st["questions"] and "answer_index" not in st["questions"][0]
+    assert st["questions"][0]["options"]
+
+
+def test_story_answer_awards_xp_once_per_day(client, child):
+    h = auth(child["token"])
+    st = client.get("/api/v1/stories/st-map", headers=h).json()
+    wrong = [o for o in st["questions"][0]["options"]]
+    correct = "In the attic"                     # st-map 第一题答案
+    assert correct in wrong
+    first = client.post("/api/v1/stories/st-map/answer", headers=h, json={"response": correct})
+    assert first.status_code == 200, first.text
+    body = first.json()
+    assert body["correct"] is True and body["xp"] == 8
+    again = client.post("/api/v1/stories/st-map/answer", headers=h, json={"response": correct}).json()
+    assert again["already_done"] is True and again["xp"] == 0
+
+
+def test_story_from_other_level_is_404(client, child):
+    h = auth(child["token"])
+    r = client.get("/api/v1/stories/st-ball", headers=h)   # sprout 的故事
+    assert r.status_code == 404
+
+
+def test_ai_story_falls_back_to_library_without_key(client, child):
+    h = auth(child["token"])
+    body = client.post("/api/v1/tutor/story", headers=h, json={"theme": "space"}).json()
+    assert body["source"] == "library"
+    assert body["paragraphs"] and len(body["paragraphs"][0]) > 20
+    assert body["title"] and body["talk"]
+
+
+# ---------------------------------------------------------------- 运营后台
+def admin_token(client) -> dict:
+    r = client.post("/api/v1/admin/login", json={"password": "starsprout-admin"})
+    assert r.status_code == 200, r.text
+    return {"Authorization": f"Bearer {r.json()['token']}"}
+
+
+def test_admin_requires_password_and_token(client):
+    assert client.post("/api/v1/admin/login", json={"password": "nope"}).status_code == 401
+    assert client.get("/api/v1/admin/overview").status_code in (401, 403)
+    # 家长令牌不能进后台
+    fam = client.post("/api/v1/auth/family", json={"pin": "1111"}).json()
+    assert client.get("/api/v1/admin/overview", headers=fam and {"Authorization": f"Bearer {fam['token']}"}).status_code == 403
+
+
+def test_admin_overview_has_operational_numbers(client, child):
+    h = admin_token(client)
+    body = client.get("/api/v1/admin/overview", headers=h).json()
+    for key in ("families", "children", "active_today", "answers_total", "revenue_cents", "engine", "plans"):
+        assert key in body
+    assert body["families"] >= 1
+    series = client.get("/api/v1/admin/stats?days=7", headers=h).json()["days"]
+    assert len(series) == 7 and "answers" in series[0]
+
+
+def test_admin_can_manual_grant_and_delete_family(client):
+    h = admin_token(client)
+    fam = client.post("/api/v1/auth/family", json={"pin": "2222"}).json()
+    kid = client.post("/api/v1/children", headers=auth(fam["token"]),
+                      json={"name": "Zed", "age": 7, "daily_goal": 10, "consent": True}).json()["child"]
+    listing = client.get("/api/v1/admin/families?q=" + kid["name"], headers=h).json()
+    assert listing["total"] >= 1
+    fam_id = listing["families"][0]["id"]
+
+    detail = client.get(f"/api/v1/admin/families/{fam_id}", headers=h).json()
+    assert detail["children"][0]["name"] == "Zed"
+
+    granted = client.post(f"/api/v1/admin/families/{fam_id}/plan", headers=h,
+                          json={"plan": "plus", "days": 30})
+    assert granted.status_code == 200
+    assert granted.json()["plan"] == "plus"
+    quotas = {q["kind"]: q for q in granted.json()["quotas"]}
+    assert quotas["chat"]["limit"] == PLANS["plus"]["quota"]["chat"]
+
+    assert client.delete(f"/api/v1/admin/families/{fam_id}", headers=h).json()["deleted"] is True
+    assert client.get(f"/api/v1/admin/families/{fam_id}", headers=h).status_code == 404
+
+
+def test_admin_generates_codes_and_parent_redeems(client):
+    h = admin_token(client)
+    fam = client.post("/api/v1/auth/family", json={"pin": "3333"}).json()
+    client.post("/api/v1/children", headers=auth(fam["token"]),
+                json={"name": "Yan", "age": 8, "daily_goal": 10, "consent": True})
+
+    made = client.post("/api/v1/admin/redeem-codes", headers=h,
+                       json={"plan": "family", "days": 90, "count": 2, "note": "test"}).json()
+    assert len(made["codes"]) == 2 and made["codes"][0].startswith("SS-")
+
+    listing = client.get("/api/v1/admin/redeem-codes", headers=h).json()
+    assert listing["total"] >= 2
+
+    code = made["codes"][0]
+    redeemed = client.post("/api/v1/redeem", headers=auth(fam["token"]), json={"code": code})
+    assert redeemed.status_code == 200, redeemed.text
+    body = redeemed.json()
+    assert body["plan"] == "family" and body["days"] == 90
+    assert client.get("/api/v1/billing/me", headers=auth(fam["token"])).json()["plan"] == "family"
+
+    again = client.post("/api/v1/redeem", headers=auth(fam["token"]), json={"code": code})
+    assert again.status_code == 409
+    bad = client.post("/api/v1/redeem", headers=auth(fam["token"]), json={"code": "SS-NOPE-NOPE"})
+    assert bad.status_code == 404
+
+    orders = client.get("/api/v1/admin/orders", headers=h).json()
+    assert any(o["provider"] == "redeem" for o in orders["orders"])
+
+
+def test_admin_config_roundtrip_and_offline_test(client):
+    h = admin_token(client)
+    cfg = client.get("/api/v1/admin/config", headers=h).json()
+    assert cfg["llm"]["effective_engine"] == "offline"
+    assert any(f["key"] == "llm_model" for f in cfg["fields"])
+
+    saved = client.put("/api/v1/admin/config", headers=h,
+                       json={"values": {"llm_model": "deepseek-chat", "story_max_words": "160"}})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["values"]["llm_model"] == "deepseek-chat"
+
+    test = client.post("/api/v1/admin/config/test", headers=h).json()
+    assert test["ok"] is False and test["engine"] == "offline"
+
+    # 不可写的键会被忽略，不报 500
+    ignored = client.put("/api/v1/admin/config", headers=h, json={"values": {"api_key": "sk-x"}})
+    assert ignored.status_code == 400

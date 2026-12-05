@@ -16,6 +16,7 @@ from dataclasses import dataclass
 
 import httpx
 
+from . import settings_store
 from .config import settings
 from .curriculum import Item, Level, get_curriculum
 
@@ -291,16 +292,37 @@ Output JSON: {{"reply": "...", "reply_zh": "...", "target_words": ["..."], "ques
 """
 
 
+def llm_available() -> bool:
+    """能不能真的调模型：开关 + key + base_url 三者同时成立。"""
+    cfg = settings_store.get_all()
+    return cfg["llm_enabled"] == "1" and bool(settings.llm_api_key) and bool(cfg["llm_base_url"])
+
+
+def _llm_cfg() -> dict:
+    cfg = settings_store.get_all()
+    try:
+        timeout = float(cfg["llm_timeout"])
+    except ValueError:
+        timeout = settings.llm_timeout
+    return {
+        "base_url": cfg["llm_base_url"].rstrip("/"),
+        "model": cfg["llm_model"],
+        "timeout": timeout,
+        "api_key": settings.llm_api_key,
+    }
+
+
 async def llm_turn(child_name: str, age: int, level: Level, message: str, history: list[dict]) -> TutorTurn | None:
-    if not settings.llm_base_url or not settings.llm_api_key:
+    if not llm_available():
         return None
+    cfg = _llm_cfg()
     hist = "; ".join(f"{h['role']}: {h['content'][:80]}" for h in history[-6:])
     prompt = SYSTEM_PROMPT.format(
         age=age, cefr=level.cefr, max_words=40 if age < 6 else 70,
         name=child_name, history=hist or "(new)",
     )
     payload = {
-        "model": settings.llm_model,
+        "model": cfg["model"],
         "temperature": 0.6,
         "max_tokens": 320,
         "messages": [
@@ -310,10 +332,10 @@ async def llm_turn(child_name: str, age: int, level: Level, message: str, histor
         "response_format": {"type": "json_object"},
     }
     try:
-        async with httpx.AsyncClient(timeout=settings.llm_timeout) as client:
+        async with httpx.AsyncClient(timeout=cfg["timeout"]) as client:
             resp = await client.post(
-                f"{settings.llm_base_url.rstrip('/')}/chat/completions",
-                headers={"Authorization": f"Bearer {settings.llm_api_key}"},
+                f"{cfg['base_url']}/chat/completions",
+                headers={"Authorization": f"Bearer {cfg['api_key']}"},
                 json=payload,
             )
             resp.raise_for_status()
@@ -422,6 +444,105 @@ STORY_ENDINGS = [
     "{name} took a deep breath and said, \"Let's try together.\" And they did.",
     "The little friend smiled. \"You were kind,\" it said. \"That is the best kind of clever.\"",
 ]
+
+
+STORY_SYSTEM = """You write short bedtime stories for children learning English.
+Child: {name}, age {age}, CEFR {cefr}. Theme: {theme}.
+Hard rules:
+1. Use only high-frequency words at CEFR {cefr} or below. Short sentences. One idea per sentence.
+2. Exactly {paragraphs} paragraphs; total at most {max_words} words. Warm, safe, no violence, no scary endings.
+3. Include a small feeling or choice the child can recognise, not a moral lecture.
+4. English only in the story text. Chinese only in the *_zh fields.
+5. Output strict JSON with keys:
+   title, title_zh, paragraphs (array of strings), glossary (3 items: word, zh),
+   questions (2 items: prompt, prompt_zh, options [3 strings], answer_index, explain_zh),
+   talk (one Chinese sentence a parent can say after reading).
+"""
+
+
+def _clamp_story(data: dict, max_words: int) -> dict | None:
+    """模型输出必须能被前端直接渲染：这里做一次结构与长度校验。"""
+    if not isinstance(data, dict):
+        return None
+    paragraphs = [str(p).strip() for p in data.get("paragraphs", []) if str(p).strip()]
+    if not paragraphs:
+        text = str(data.get("text", "")).strip()
+        paragraphs = [p.strip() for p in text.split("\n") if p.strip()]
+    if not paragraphs:
+        return None
+    words = " ".join(paragraphs).split()
+    if len(words) > max_words * 1.4:          # 明显超长：截到句子边界
+        cut, count = [], 0
+        for p in paragraphs:
+            if count >= max_words:
+                break
+            cut.append(p)
+            count += len(p.split())
+        paragraphs = cut or paragraphs[:1]
+    questions = []
+    for q in data.get("questions", [])[:3]:
+        options = [str(o).strip() for o in q.get("options", []) if str(o).strip()]
+        idx = int(q.get("answer_index", 0) or 0)
+        if len(options) < 2 or not 0 <= idx < len(options):
+            continue
+        questions.append({
+            "prompt": str(q.get("prompt", "")).strip(),
+            "prompt_zh": str(q.get("prompt_zh", "")).strip(),
+            "options": options,
+            "answer_index": idx,
+            "explain_zh": str(q.get("explain_zh", "")).strip(),
+        })
+    if not questions:
+        return None
+    return {
+        "title": str(data.get("title", "A New Story")).strip()[:80],
+        "title_zh": str(data.get("title_zh", "")).strip()[:40],
+        "paragraphs": paragraphs,
+        "glossary": [
+            {"word": str(g.get("word", "")).strip(), "zh": str(g.get("zh", "")).strip()}
+            for g in data.get("glossary", [])[:5]
+            if str(g.get("word", "")).strip()
+        ],
+        "questions": questions,
+        "talk": str(data.get("talk", "")).strip()[:120],
+    }
+
+
+async def llm_story(child_name: str, age: int, level: Level, theme: str) -> dict | None:
+    if not llm_available():
+        return None
+    cfg = _llm_cfg()
+    try:
+        max_words = int(settings_store.get("story_max_words", "140"))
+    except ValueError:
+        max_words = 140
+    paragraphs = 3 if age < 6 else 4
+    prompt = STORY_SYSTEM.format(
+        name=child_name, age=age, cefr=level.cefr, theme=theme,
+        paragraphs=paragraphs, max_words=max_words,
+    )
+    payload = {
+        "model": cfg["model"],
+        "temperature": 0.85,
+        "max_tokens": 900,
+        "messages": [
+            {"role": "system", "content": prompt},
+            {"role": "user", "content": f"Write the story now. Theme: {theme}. Child: {child_name}."},
+        ],
+        "response_format": {"type": "json_object"},
+    }
+    try:
+        async with httpx.AsyncClient(timeout=max(cfg["timeout"], 20.0)) as client:
+            resp = await client.post(
+                f"{cfg['base_url']}/chat/completions",
+                headers={"Authorization": f"Bearer {cfg['api_key']}"},
+                json=payload,
+            )
+            resp.raise_for_status()
+            content = resp.json()["choices"][0]["message"]["content"]
+            return _clamp_story(json.loads(content), max_words)
+    except Exception:  # noqa: BLE001 - 生成失败必须静默回落到故事库
+        return None
 
 
 def offline_story(child_name: str, theme: str, level: Level) -> str:

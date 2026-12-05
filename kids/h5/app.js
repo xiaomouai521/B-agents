@@ -17,6 +17,7 @@ const store = {
   me: null,
   lesson: null,
   parentKid: null,
+  aiStory: null,
 };
 
 function loadStore() {
@@ -1402,64 +1403,217 @@ const STORY_THEMES = [
   { id: "bedtime", label: "睡前", emoji: "🌙" },
 ];
 
-async function renderStory(theme = "adventure") {
-  if (!store.token) return renderOnboard();
+function storyRow(st) {
+  const status = st.done ? (st.correct ? "读懂了" : "再读一遍") : "开始";
+  return `<button class="reader-row" data-story="${esc(st.id)}">
+      <span class="reader-emoji">${st.emoji || "📖"}</span>
+      <span class="reader-meta"><b>${esc(st.title)}</b>
+        <small>${esc(st.title_zh)} · ${st.word_count} 词 · 约 ${st.minutes} 分钟</small></span>
+      <span class="pill ${st.done && st.correct ? "leaf" : ""}">${st.done ? (st.correct ? "✅ " : "🔁 ") : ""}${status}</span>
+    </button>`;
+}
+
+function storyReaderHtml(st, { backHash = "#/story", ai = false } = {}) {
+  return `
+    <div class="page">
+      <div class="topbar">
+        <button class="icon-btn" id="backStory" aria-label="返回故事书架">←</button>
+        <div class="hello">${esc(st.title)}<b>${esc(st.title_zh)} · ${st.paragraphs.join(" ").split(" ").length} 词</b></div>
+        <button class="icon-btn" id="playStory" aria-label="朗读全文">🔊</button>
+      </div>
+      ${ai ? '<p class="tiny muted" style="margin:-6px 0 10px">这个故事是小芽刚写给你的，只属于今天。</p>' : ""}
+      <article class="card story-text">
+        ${st.paragraphs.map((p) => `<p>${esc(p)}</p>`).join("")}
+      </article>
+
+      ${st.glossary && st.glossary.length
+        ? `<div class="card"><h3 class="card-title">生词 <small>点一下听读音</small></h3>
+            <div class="gloss">${st.glossary
+              .map((g) => `<button class="gloss-chip" data-word="${esc(g.word)}"><b>${esc(g.word)}</b><span>${esc(g.zh)}</span></button>`)
+              .join("")}</div></div>`
+        : ""}
+
+      ${ai
+        ? `<div class="card"><h3 class="card-title">聊一聊</h3>
+            <div class="stack">${(st.questions || []).map((q) => `<div class="tiny">· ${esc(q.prompt)}<br/><span class="muted">${esc(q.prompt_zh || "")}</span></div>`).join("")}</div>
+            ${st.talk ? `<p class="tiny muted" style="margin:10px 0 0">${esc(st.talk)}</p>` : ""}
+          </div>`
+        : `<div class="card">
+            <h3 class="card-title">理解题 <small>读完再回答</small></h3>
+            <p class="q-readable">${esc(st.questions[0].prompt)}</p>
+            <p class="tiny muted" style="margin:-4px 0 10px">${esc(st.questions[0].prompt_zh || "")}</p>
+            <div class="options" id="storyOptions">
+              ${st.questions[0].options
+                .map((o, i) => `<button class="option" data-opt="${esc(o)}"><span class="key">${i + 1}</span>${esc(o)}</button>`)
+                .join("")}
+            </div>
+            <div id="storyFeedback"></div>
+            ${st.talk ? `<p class="tiny muted" style="margin:12px 0 0">和爸爸妈妈聊聊：${esc(st.talk)}</p>` : ""}
+          </div>`}
+      ${tabbar("today")}
+    </div>`;
+}
+
+function bindStoryReader(st, { backHash = "#/story", ai = false } = {}) {
   const accent = store.me?.child.level.accent || "en-US";
+  $("#backStory").onclick = () => (location.hash = backHash);
+  $("#playStory").onclick = () => speak(st.text || st.paragraphs.join(" "), accent);
+  app.querySelectorAll(".gloss-chip").forEach((b) => {
+    b.onclick = () => speak(b.dataset.word, accent);
+  });
+  const options = $("#storyOptions");
+  if (options && !ai) {
+    options.addEventListener("click", async (e) => {
+      const btn = e.target.closest(".option");
+      if (!btn || btn.disabled) return;
+      options.querySelectorAll(".option").forEach((b) => (b.disabled = true));
+      try {
+        const fb = await api(`/stories/${encodeURIComponent(st.id)}/answer`, {
+          method: "POST",
+          body: { response: btn.dataset.opt },
+        });
+        options.querySelectorAll(".option").forEach((b) => {
+          if (b.dataset.opt === fb.answer) b.classList.add("ok");
+          if (b.dataset.opt === btn.dataset.opt && !fb.correct) b.classList.add("bad");
+        });
+        if (fb.correct) celebrate();
+        $("#storyFeedback").innerHTML = `
+          <div class="feedback ${fb.correct ? "good" : "try"}" style="margin-top:12px">
+            <h4>${fb.correct ? "听懂了！" : "再听一遍这一段"} ${fb.xp ? `<span style="font-size:13px;color:var(--muted)">+${fb.xp} XP</span>` : ""}</h4>
+            <p>${esc(fb.explain_zh || "")}</p>
+            ${fb.already_done ? '<p class="tiny muted">今天已经读过这篇，不重复计分。</p>' : ""}
+          </div>
+          <div class="row" style="margin-top:10px;gap:10px">
+            <button class="btn ghost small" id="storyAgain">🔊 再听一遍</button>
+            <button class="btn small" style="flex:1" id="storyBackList">回书架</button>
+          </div>`;
+        $("#storyAgain").onclick = () => speak(st.text || st.paragraphs.join(" "), accent);
+        $("#storyBackList").onclick = () => (location.hash = "#/story");
+      } catch (err) {
+        toast(err.message);
+        options.querySelectorAll(".option").forEach((b) => (b.disabled = false));
+      }
+    });
+  }
+  bindTabs();
+}
+
+async function renderStoryDetail(storyId) {
+  if (!store.token) return renderOnboard();
+  app.innerHTML = `<div class="page"><div class="card"><p class="muted">正在翻开故事…</p></div></div>`;
+  let st;
+  try {
+    st = await api(`/stories/${encodeURIComponent(storyId)}`);
+  } catch (err) {
+    toast(err.message);
+    location.hash = "#/story";
+    return;
+  }
+  app.innerHTML = storyReaderHtml(st);
+  bindStoryReader(st);
+}
+
+function renderAiStory(st) {
+  app.innerHTML = storyReaderHtml(st, { backHash: "#/story", ai: true });
+  bindStoryReader(st, { ai: true });
+}
+
+async function renderStory(filter = "") {
+  if (!store.token) return renderOnboard();
+  app.innerHTML = `<div class="page"><div class="card"><p class="muted">正在打开故事书架…</p></div></div>`;
+  let data;
+  try {
+    data = await api("/stories");
+  } catch (err) {
+    toast(err.message);
+    location.hash = "#/today";
+    return;
+  }
+  const list = filter ? data.stories.filter((s) => s.theme === filter) : data.stories;
+  const themes = data.themes || STORY_THEMES;
+  const readTheme = filter || themes[0].id;
+
   app.innerHTML = `
     <div class="page">
-      <div class="topbar"><button class="icon-btn" id="backStory">←</button>
-        <div class="hello">听个故事<b>用你学过的词，讲一个新的</b></div>
+      <div class="topbar">
+        <button class="icon-btn" id="backStoryShelf" aria-label="回今日">←</button>
+        <div class="hello">睡前故事<b>已读 ${data.done}/${data.total} 篇 · 免费不限次</b></div>
         <div class="avatar">🌙</div>
       </div>
-      <div class="chips" id="storyThemes" style="margin-bottom:12px">
-        ${STORY_THEMES.map((t) => `<button class="chip ${t.id === theme ? "active" : ""}" data-theme="${t.id}">${t.emoji} ${t.label}</button>`).join("")}
+
+      <div class="card">
+        <h3 class="card-title">让小芽讲一个新故事 <small>AI 生成</small></h3>
+        <div class="chips" id="aiThemes" style="margin-bottom:10px">
+          ${themes.map((t) => `<button class="chip ${t.id === readTheme ? "active" : ""}" data-ai-theme="${t.id}">${esc(t.label)}</button>`).join("")}
+        </div>
+        <button class="btn block" id="makeStory">开始讲一个新故事</button>
+        <p class="tiny muted" style="margin:10px 0 0">生成的故事会用你学过的词；没有网络或额度用完时，书架里的故事随时都能读。</p>
       </div>
-      <div id="storyBody">
-        <div class="card"><p class="muted" style="margin:0">选一个主题，小芽给你讲一个五分钟的小故事。</p>
-          <button class="btn block" id="makeStory" style="margin-top:14px">开始讲故事</button></div>
+
+      <div class="chips" id="shelfThemes" style="margin-bottom:10px">
+        <button class="chip ${filter ? "" : "active"}" data-theme="">全部</button>
+        ${themes.map((t) => `<button class="chip ${filter === t.id ? "active" : ""}" data-theme="${t.id}">${esc(t.label)}</button>`).join("")}
+      </div>
+
+      <div class="readers">
+        ${list.length ? list.map(storyRow).join("") : '<div class="card"><p class="muted">这个主题还没有故事，换一个试试。</p></div>'}
       </div>
       ${tabbar("today")}
     </div>`;
-  $("#backStory").onclick = () => (location.hash = "#/today");
-  $("#storyThemes").addEventListener("click", (e) => {
+
+  $("#backStoryShelf").onclick = () => (location.hash = "#/today");
+  $("#shelfThemes").addEventListener("click", (e) => {
     const b = e.target.closest("[data-theme]");
     if (b) renderStory(b.dataset.theme);
   });
+  app.querySelectorAll("[data-story]").forEach((b) => {
+    b.onclick = () => (location.hash = `#/story/${b.dataset.story}`);
+  });
+
+  let aiTheme = readTheme;
+  $("#aiThemes").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-ai-theme]");
+    if (!b) return;
+    aiTheme = b.dataset.aiTheme;
+    $("#aiThemes").querySelectorAll(".chip").forEach((c) => c.classList.toggle("active", c === b));
+  });
+
   $("#makeStory").onclick = async () => {
-    const body = $("#storyBody");
-    body.innerHTML = `<div class="card"><p class="muted" style="margin:0">小芽正在想开头…</p></div>`;
+    const btn = $("#makeStory");
+    btn.disabled = true;
+    btn.textContent = "小芽正在想开头…";
     try {
-      const res = await api("/tutor/story", { method: "POST", body: { theme } });
-      body.innerHTML = `
-        <article class="card story-text">${esc(res.text)}</article>
-        <div class="card">
-          <h3 class="card-title">讲完啦 <small>可以这样聊</small></h3>
-          <div class="stack">${(res.followups || []).map((f) => `<div class="tiny">· ${esc(f)}</div>`).join("")}</div>
-          <div class="row" style="margin-top:12px;gap:10px;flex-wrap:wrap">
-            <button class="btn soft small" id="readStory">🔊 读给我听</button>
-            <button class="btn ghost small" id="anotherStory">再讲一个</button>
-          </div>
-        </div>`;
-      $("#readStory").onclick = () => speak(res.text, accent);
-      $("#anotherStory").onclick = () => renderStory(theme);
-      speak(res.text, accent);
-    } catch (err) {
-      if (err.status === 402) {
-        const up = err.payload?.upgrade;
-        body.innerHTML = `<div class="card">
-            <h3 class="card-title">今天的故事额度用完了</h3>
-            <p class="tiny muted" style="margin:0 0 12px">${esc(err.message)} ${esc(err.payload?.hint || "")}</p>
-            ${up ? `<button class="btn block" id="storyUpgrade">升级 ${esc(up.name)} · 每天 ${up.limit} 个故事</button>` : ""}
-            <button class="btn ghost block" id="storyBack" style="margin-top:10px">回今日</button>
-          </div>`;
-        if ($("#storyUpgrade")) $("#storyUpgrade").onclick = () => (location.hash = "#/plans");
-        $("#storyBack").onclick = () => (location.hash = "#/today");
+      const res = await api("/tutor/story", { method: "POST", body: { theme: aiTheme } });
+      if (res.source === "library" && res.story_id) {
+        // 从书架挑的：直接进详情页，读完还能判题
+        location.hash = `#/story/${res.story_id}`;
         return;
       }
-      body.innerHTML = `<div class="card"><p>${esc(err.message)}</p>
-        <button class="btn block" id="makeStory">再试一次</button></div>`;
-      $("#makeStory").onclick = () => renderStory(theme);
+      store.aiStory = {
+        id: res.id,
+        title: res.title || "A New Story",
+        title_zh: res.title_zh || "",
+        paragraphs: res.paragraphs || [res.text],
+        text: res.text,
+        glossary: res.glossary || [],
+        questions: (res.questions || []).map((q) => ({ prompt: q.prompt, prompt_zh: q.prompt_zh })),
+        talk: res.talk || "",
+      };
+      location.hash = "#/story/ai";
+    } catch (err) {
+      btn.disabled = false;
+      btn.textContent = "开始讲一个新故事";
+      if (err.status === 402) {
+        const up = err.payload?.upgrade;
+        $("#makeStory").insertAdjacentHTML("afterend", `<div class="warn" style="margin-top:10px">
+            ${esc(err.message)} 书架里的 ${data.total} 篇故事仍然免费。
+            ${up ? `<br/><a href="#/plans" class="link">升级 ${esc(up.name)} 每天 ${up.limit} 个新故事 →</a>` : ""}
+          </div>`);
+        return;
+      }
+      toast(err.message);
     }
+
   };
   bindTabs();
 }
@@ -1811,6 +1965,16 @@ async function renderParent() {
       </div>` : ""}
 
       <div class="card">
+        <h3 class="card-title">兑换码 <small>渠道赠送 / 客服补偿</small></h3>
+        <p class="tiny muted" style="margin:0 0 10px">输入老师或活动发的兑换码，订阅天数会直接叠加到当前到期时间。</p>
+        <div class="row" style="gap:10px">
+          <input class="input" id="redeemCode" placeholder="SS-XXXX-XXXX" style="flex:1;text-transform:uppercase" autocomplete="off" />
+          <button class="btn small" id="redeemBtn">兑换</button>
+        </div>
+        <div id="redeemMsg"></div>
+      </div>
+
+      <div class="card">
         <h3 class="card-title">数据与隐私 <small>随时可导出/删除</small></h3>
         <p class="tiny muted" style="margin:0 0 10px">只保存小名、年龄与学习记录；发音只存分数，不存录音。</p>
         <div class="row" style="gap:10px">
@@ -1901,6 +2065,20 @@ async function renderParent() {
     store.parentKid = b.dataset.kid;
     renderParent();
   });
+  $("#redeemBtn").onclick = async () => {
+    const code = $("#redeemCode").value.trim().toUpperCase();
+    if (!code) return toast("先输入兑换码");
+    try {
+      const res = await api("/redeem", { method: "POST", token: store.parentToken, body: { code } });
+      $("#redeemMsg").innerHTML = `<div class="feedback good" style="margin-top:10px">
+        <h4>兑换成功 ${esc(res.plan_name)}</h4>
+        <p>+${res.days} 天，到期时间 ${esc(String(res.expires_at).slice(0, 10))}</p></div>`;
+      $("#redeemCode").value = "";
+      celebrate();
+    } catch (err) {
+      $("#redeemMsg").innerHTML = `<div class="warn" style="margin-top:10px">${esc(err.message)}</div>`;
+    }
+  };
   $("#backChild").onclick = () => (location.hash = "#/today");
   if ($("#openPlans")) $("#openPlans").onclick = () => (location.hash = "#/plans");
   $("#exportData").onclick = async () => {
@@ -1981,6 +2159,14 @@ async function router() {
   if (route.startsWith("reader/")) {
     if (store.token) store.role = "child";
     return renderReader(route.slice("reader/".length));
+  }
+  if (route.startsWith("story/")) {
+    if (store.token) store.role = "child";
+    const sid = route.slice("story/".length);
+    if (sid === "ai") {
+      return store.aiStory ? renderAiStory(store.aiStory) : renderStory();
+    }
+    return renderStoryDetail(sid);
   }
   switch (route) {
     case "lesson":

@@ -420,3 +420,6 @@ button[disabled] { cursor: default; }
 
 /* ---------------------------------------------------------------- 故事 */
 .story-text { font-family: var(--en); font-size: 18px; line-height: 1.95; letter-spacing: 0.2px; }
+
+.story-text p { margin: 0 0 12px; }
+.story-text p:last-child { margin-bottom: 0; }

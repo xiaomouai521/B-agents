@@ -128,6 +128,10 @@ kids/
 | GET | `/reader` | 孩子 | 当前级别的解码读物列表（含是否读过） |
 | GET | `/reader/{unit_id}` | 孩子 | 读物正文 + 生词 + 理解题（不下发答案） |
 | POST | `/reader/{unit_id}/answer` | 孩子 | 提交理解题答案；按天幂等，答对 +XP |
+| GET | `/stories` | 孩子 | 故事书架：当前级别 4 篇 + 读过没有 + 主题 |
+| GET | `/stories/{id}` | 孩子 | 故事正文（多段）+ 生词 + 理解题（不含答案） |
+| POST | `/stories/{id}/answer` | 孩子 | 提交理解题答案，按天幂等 +XP |
+| POST | `/redeem` | 家长 | 兑换码兑换订阅天数（叠加到现有到期时间） |
 | GET | `/privacy` | 公开 | 结构化隐私政策（H5 / 客户端 / 邮件共用） |
 | GET | `/parent/export/{child_id}` | 家长 | 导出孩子全部学习数据（JSON） |
 | DELETE | `/parent/children/{child_id}` | 家长 | 彻底删除孩子档案及全部关联记录 |
@@ -137,6 +141,25 @@ kids/
 | GET | `/billing/me` | 家长 | 当前方案、到期天数、四项配额用量、订单记录 |
 | POST | `/billing/checkout` | 家长 | 沙箱下单（`{plan, cycle}`），写入流水并立即生效 |
 | POST | `/billing/cancel` | 家长 | 退订回免费版 |
+
+### 运营后台（`/api/v1/admin`，`role=admin` 令牌）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/admin/login` | 后台密码换 admin 令牌（8 次/10 分钟限流） |
+| GET | `/admin/overview` | 家庭/孩子/活跃/作答/收入/兑换码/引擎状态 |
+| GET | `/admin/stats?days=14` | 按天的作答、活跃孩子、新增家庭、收入 |
+| GET | `/admin/families?q=` | 家庭列表（家庭码或孩子小名搜索） |
+| GET | `/admin/families/{id}` | 家庭详情：孩子、配额、订阅流水 |
+| POST | `/admin/families/{id}/plan` | 人工开通/延长（写 `provider=admin` 的 0 元订单） |
+| DELETE | `/admin/families/{id}` | 彻底删除家庭及全部关联数据 |
+| GET | `/admin/orders` | 订单流水与有效金额 |
+| GET | `/admin/redeem-codes` | 兑换码列表（未用/已用/归属家庭） |
+| POST | `/admin/redeem-codes` | 批量生成（plan × days × count × 备注） |
+| DELETE | `/admin/redeem-codes/{code}` | 撤销未使用的兑换码 |
+| GET | `/admin/config` | 可配置项 + 当前值 + 模型状态（不返回 key） |
+| PUT | `/admin/config` | 更新模型/开关/故事长度等（白名单键） |
+| POST | `/admin/config/test` | 真的让模型写一段故事来验证连通 |
 | GET | `/health/echo` | 公开 | 排障：服务端实际收到的请求头名称与布尔位 |
 | POST | `/habits/intention` | 孩子 | 保存「如果…那么…」计划 |
 | GET | `/parent/overview` | 家长 | 所有孩子的今日/本周/薄弱项 |

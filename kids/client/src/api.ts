@@ -150,6 +150,28 @@ export type Reader = {
   done: boolean;
 };
 
+export type StorySummary = {
+  id: string;
+  level: string;
+  theme: string;
+  theme_zh: string;
+  emoji: string;
+  title: string;
+  title_zh: string;
+  word_count: number;
+  minutes: number;
+  done: boolean;
+  correct: boolean | null;
+};
+
+export type Story = StorySummary & {
+  paragraphs: string[];
+  text: string;
+  glossary: { word: string; zh: string }[];
+  questions: { prompt: string; prompt_zh: string; options: string[] }[];
+  talk: string;
+};
+
 export type PrivacyPolicy = {
   version: string;
   summary: string;
@@ -277,6 +299,13 @@ export const api = {
   readerAnswer: (unitId: string, response: string) =>
     request<{ correct: boolean; answer: string; explain_zh: string; xp: number; already_done: boolean }>(
       `/reader/${unitId}/answer`,
+      { method: "POST", body: { response } }
+    ),
+  stories: () => request<{ level: string; cefr: string; total: number; done: number; themes: { id: string; label: string }[]; stories: StorySummary[] }>("/stories"),
+  story: (storyId: string) => request<Story>(`/stories/${storyId}`),
+  storyAnswer: (storyId: string, response: string) =>
+    request<{ correct: boolean; answer: string; explain_zh: string; xp: number; already_done: boolean }>(
+      `/stories/${storyId}/answer`,
       { method: "POST", body: { response } }
     ),
   privacy: () => request<PrivacyPolicy>("/privacy"),

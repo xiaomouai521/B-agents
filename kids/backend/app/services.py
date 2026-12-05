@@ -18,6 +18,7 @@ from fastapi import HTTPException
 
 from . import billing
 from . import gamification as g
+from . import story_library
 from . import tutor
 from .config import settings
 from .curriculum import (
@@ -888,23 +889,190 @@ async def chat_async(child_id: str, message: str) -> dict:
             "safety": {"filtered": True, "policy": "kids-safe-v1"}}
 
 
-def story(child_id: str, theme: str = "adventure") -> dict:
+STORY_XP_CORRECT = 8
+STORY_XP_ATTEMPT = 3
+
+
+def story_list(child_id: str) -> dict:
+    """故事书架：当前级别的故事 + 读过没有（免费、不限次）。"""
+    child = get_child(child_id)
+    level = _child_level(child)
+    with tx() as conn:
+        rows = q(
+            conn,
+            "SELECT story_id, correct, day FROM story_events WHERE child_id=? ORDER BY day DESC",
+            (child_id,),
+        )
+    done = {r["story_id"]: r for r in rows}
+    stories = [
+        {
+            **st.summary(),
+            "done": st.id in done,
+            "correct": bool(done[st.id]["correct"]) if st.id in done else None,
+        }
+        for st in story_library.for_level(level.id)
+    ]
+    return {
+        "level": level.id,
+        "cefr": level.cefr,
+        "total": len(stories),
+        "done": sum(1 for s in stories if s["done"]),
+        "themes": story_library.themes_for(level.id),
+        "stories": stories,
+    }
+
+
+def story_get(child_id: str, story_id: str) -> dict:
+    child = get_child(child_id)
+    level = _child_level(child)
+    st = story_library.get(story_id)
+    if not st:
+        raise HTTPException(status_code=404, detail="找不到这篇故事")
+    if st.level != level.id:
+        raise HTTPException(status_code=404, detail="这篇故事不在孩子当前级别")
+    with tx() as conn:
+        prev = q1(
+            conn,
+            "SELECT correct FROM story_events WHERE child_id=? AND story_id=? ORDER BY day DESC LIMIT 1",
+            (child_id, story_id),
+        )
+    return {**st.full(), "done": bool(prev), "correct": bool(prev["correct"]) if prev else None}
+
+
+def story_answer(child_id: str, story_id: str, response: str) -> dict:
+    child = get_child(child_id)
+    level = _child_level(child)
+    st = story_library.get(story_id)
+    if not st or st.level != level.id:
+        raise HTTPException(status_code=404, detail="这篇故事不在孩子当前级别")
+    question = st.questions[0]
+    day = today().isoformat()
+    with tx() as conn:
+        prev = q1(
+            conn,
+            "SELECT correct FROM story_events WHERE child_id=? AND story_id=? AND day=?",
+            (child_id, story_id, day),
+        )
+        if prev:
+            return {
+                "correct": bool(prev["correct"]),
+                "answer": question.answer,
+                "explain_zh": question.explain_zh,
+                "xp": 0,
+                "already_done": True,
+            }
+        correct = (response or "").strip().lower() == question.answer.lower()
+        gain = STORY_XP_CORRECT if correct else STORY_XP_ATTEMPT
+        conn.execute(
+            "INSERT INTO story_events(child_id,story_id,day,correct,created_at) VALUES (?,?,?,?,?)",
+            (child_id, story_id, day, int(correct), now()),
+        )
+        conn.execute(
+            "UPDATE child_state SET xp=xp+?, coins=coins+?, garden_points=garden_points+?,"
+            " last_active_date=?, updated_at=? WHERE child_id=?",
+            (gain, g.coins_for(gain), g.garden_points_for(gain), day, now(), child_id),
+        )
+        state = _state_row(conn, child_id)
+        new_badges = _award_badges(conn, child_id)
+    return {
+        "correct": correct,
+        "answer": question.answer,
+        "explain_zh": question.explain_zh,
+        "xp": gain,
+        "already_done": False,
+        "level": g.level_for_xp(state["xp"]),
+        "new_badges": new_badges,
+    }
+
+
+async def story(child_id: str, theme: str = "adventure") -> dict:
+    """「让小芽讲一个新故事」：有模型用模型写，没有就从库里挑一篇没读过的。
+
+    两条路径返回同一套字段（title/paragraphs/glossary/questions），前端无需分支。
+    """
     try:
         billing.enforce_child(child_id, "story")
     except billing.QuotaExceeded as exc:
         raise HTTPException(status_code=402, detail=exc.payload)
     child = get_child(child_id)
     level = cur.level(child["level_id"])
-    text = tutor.offline_story(child["name"], theme, level)
-    sid = uuid.uuid4().hex
+    theme = theme if theme in story_library.THEMES else "adventure"
+
+    generated = await tutor.llm_story(child["name"], child["age"], level, theme)
+    if generated:
+        sid = uuid.uuid4().hex
+        text = "\n\n".join(generated["paragraphs"])
+        with tx() as conn:
+            conn.execute(
+                "INSERT INTO stories(id, child_id, theme, level_id, content, created_at) VALUES (?,?,?,?,?,?)",
+                (sid, child_id, theme, level.id, text, now()),
+            )
+            conn.execute(
+                "UPDATE child_state SET last_active_date=?, updated_at=? WHERE child_id=?",
+                (today().isoformat(), now(), child_id),
+            )
+        return {
+            "id": sid,
+            "source": "llm",
+            "theme": theme,
+            "title": generated["title"],
+            "title_zh": generated["title_zh"],
+            "paragraphs": generated["paragraphs"],
+            "text": text,
+            "glossary": generated["glossary"],
+            "questions": [
+                {k: v for k, v in qq.items() if k != "answer_index"}
+                for qq in generated["questions"]
+            ],
+            "talk": generated["talk"],
+            "read_minutes": max(2, len(text.split()) // 60),
+            "followups": [
+                "Which part was your favorite?",
+                "What would you do next?",
+                "Can you draw the little friend?",
+            ],
+        }
+
+    # 没有模型：从库里挑一篇没读过的（与主题匹配优先），保证孩子每天都有新故事
+    with tx() as conn:
+        read_ids = {
+            r["story_id"]
+            for r in q(conn, "SELECT DISTINCT story_id FROM story_events WHERE child_id=?", (child_id,))
+        }
+    pool = story_library.for_level(level.id, theme) or story_library.for_level(level.id)
+    unread = [st for st in pool if st.id not in read_ids] or pool
+    pick = unread[0] if unread else pool[0]
+    # 点播记录也落库：配额按「每天点了几个新故事」算，而不是按「模型写了几个」
+    record_id = uuid.uuid4().hex
     with tx() as conn:
         conn.execute(
             "INSERT INTO stories(id, child_id, theme, level_id, content, created_at) VALUES (?,?,?,?,?,?)",
-            (sid, child_id, theme, level.id, text, now()),
+            (record_id, child_id, pick.theme, level.id, pick.text, now()),
         )
-    return {"id": sid, "theme": theme, "text": text, "read_minutes": 2,
-            "followups": ["Which part was your favorite?", "What would you do next?",
-                          "Can you draw the little friend?"]}
+        conn.execute(
+            "UPDATE child_state SET last_active_date=?, updated_at=? WHERE child_id=?",
+            (today().isoformat(), now(), child_id),
+        )
+    return {
+        "id": pick.id,
+        "record_id": record_id,
+        "story_id": pick.id,
+        "source": "library",
+        "theme": pick.theme,
+        "title": pick.title,
+        "title_zh": pick.title_zh,
+        "paragraphs": list(pick.paragraphs),
+        "text": pick.text,
+        "glossary": list(pick.glossary),
+        "questions": [qq.public() for qq in pick.questions],
+        "talk": pick.talk,
+        "read_minutes": pick.minutes,
+        "followups": [
+            "Which part was your favorite?",
+            "What would you do next?",
+            "Can you draw the little friend?",
+        ],
+    }
 
 
 def daily_card(child_id: str) -> dict:

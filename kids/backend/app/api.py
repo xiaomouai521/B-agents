@@ -239,9 +239,31 @@ async def tutor_chat(body: ChatIn, child_id: str = Depends(_child)) -> dict:
 
 
 @router.post("/tutor/story")
-def tutor_story(body: StoryIn, child_id: str = Depends(_child)) -> dict:
+async def tutor_story(body: StoryIn, child_id: str = Depends(_child)) -> dict:
     _limit(f"story:{child_id}", 20, 3600)
-    return svc.story(child_id, body.theme)
+    return await svc.story(child_id, body.theme)
+
+
+# ------------------------------------------------------------------ 故事书架
+@router.get("/stories")
+def stories(child_id: str = Depends(_child)) -> dict:
+    return svc.story_list(child_id)
+
+
+@router.get("/stories/{story_id}")
+def story_detail(story_id: str, child_id: str = Depends(_child)) -> dict:
+    _limit(f"storyread:{child_id}", 240, 3600)
+    return svc.story_get(child_id, story_id)
+
+
+class StoryAnswerIn(BaseModel):
+    response: str = ""
+
+
+@router.post("/stories/{story_id}/answer")
+def story_answer(story_id: str, body: StoryAnswerIn, child_id: str = Depends(_child)) -> dict:
+    _limit(f"storyread:{child_id}", 240, 3600)
+    return svc.story_answer(child_id, story_id, body.response)
 
 
 @router.get("/tutor/daily-card")
@@ -314,6 +336,62 @@ class ReaderAnswerIn(BaseModel):
 def reader_answer(unit_id: str, body: ReaderAnswerIn, child_id: str = Depends(_child)) -> dict:
     _limit(f"reader:{child_id}", 120, 3600)
     return svc.reader_answer(child_id, unit_id, body.response)
+
+
+class RedeemIn(BaseModel):
+    code: str = Field(min_length=4, max_length=32)
+
+
+@router.post("/redeem")
+def redeem(body: RedeemIn, p: dict = Depends(_parent)) -> dict:
+    """家长输入兑换码：渠道赠送、客服补偿、线下活动都走这条。"""
+    from datetime import datetime, timedelta, timezone
+
+    from .db import q1, tx
+
+    code = body.code.strip().upper()
+    with tx() as conn:
+        row = q1(conn, "SELECT * FROM redeem_codes WHERE code=?", (code,))
+        if not row:
+            raise HTTPException(status_code=404, detail="兑换码不存在，检查一下拼写")
+        if row["used_by"]:
+            raise HTTPException(status_code=409, detail="这个兑换码已经被使用过了")
+        fam = q1(conn, "SELECT * FROM families WHERE id=?", (p["family_id"],))
+        current, exp = billing.effective_plan(fam or {})
+        now = datetime.now(timezone.utc)
+        base = now
+        if exp:
+            try:
+                parsed = datetime.fromisoformat(exp)
+                if parsed.tzinfo is None:
+                    parsed = parsed.replace(tzinfo=timezone.utc)
+                if parsed > now and current not in ("free",):
+                    base = parsed
+            except ValueError:
+                base = now
+        until = base + timedelta(days=int(row["days"]))
+        conn.execute(
+            "UPDATE families SET plan=?, plan_expires_at=? WHERE id=?",
+            (row["plan"], until.isoformat(), p["family_id"]),
+        )
+        conn.execute(
+            "UPDATE redeem_codes SET used_by=?, used_at=? WHERE code=?",
+            (p["family_id"], now.isoformat(), code),
+        )
+        conn.execute(
+            "INSERT INTO subscriptions(id, family_id, plan, cycle, amount_cents, provider,"
+            " status, started_at, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (__import__("uuid").uuid4().hex, p["family_id"], row["plan"], "redeem", 0,
+             "redeem", "active", now.isoformat(), until.isoformat(), now.isoformat()),
+        )
+    return {
+        "ok": True,
+        "plan": row["plan"],
+        "plan_name": billing.PLANS[row["plan"]]["name"],
+        "days": row["days"],
+        "expires_at": until.isoformat(),
+        "entitlement": billing.state(p["family_id"]),
+    }
 
 
 # ------------------------------------------------------------------ 订阅 / 变现
