@@ -1,0 +1,653 @@
+{
+  "version": 1,
+  "stories": [
+    {
+      "id": "st-ball",
+      "level": "sprout",
+      "theme": "adventure",
+      "emoji": "🔴",
+      "title": "The Red Ball",
+      "title_zh": "红皮球",
+      "minutes": 2,
+      "paragraphs": [
+        "Ben has a red ball. The ball goes up. Up, up, up!",
+        "The ball comes down. It goes into a box. \"Help!\" says Ben.",
+        "Mom looks in the box. She takes the ball out.",
+        "\"Thank you!\" says Ben. He plays with the ball again."
+      ],
+      "glossary": [
+        {
+          "word": "ball",
+          "zh": "球"
+        },
+        {
+          "word": "box",
+          "zh": "盒子"
+        },
+        {
+          "word": "help",
+          "zh": "帮忙"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "Where is the ball?",
+          "prompt_zh": "球去哪里了？",
+          "options": [
+            "In a box",
+            "On the bed",
+            "In the car"
+          ],
+          "answer_index": 0,
+          "explain_zh": "球掉进了盒子里，是妈妈把它拿出来的。"
+        }
+      ],
+      "talk": "问孩子：你的玩具掉进盒子里，你会说什么？一起说 Help!"
+    },
+    {
+      "id": "st-cat",
+      "level": "sprout",
+      "theme": "animals",
+      "emoji": "🐱",
+      "title": "Mia and the Cat",
+      "title_zh": "米娅和小猫",
+      "minutes": 2,
+      "paragraphs": [
+        "Mia sees a cat. The cat is small and white.",
+        "\"Hello, cat,\" says Mia. The cat says, \"Meow.\"",
+        "Mia gives the cat some milk. The cat drinks it.",
+        "The cat is happy. Mia is happy too."
+      ],
+      "glossary": [
+        {
+          "word": "cat",
+          "zh": "猫"
+        },
+        {
+          "word": "milk",
+          "zh": "牛奶"
+        },
+        {
+          "word": "happy",
+          "zh": "开心"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "What does Mia give the cat?",
+          "prompt_zh": "米娅给了小猫什么？",
+          "options": [
+            "Milk",
+            "A ball",
+            "A hat"
+          ],
+          "answer_index": 0,
+          "explain_zh": "故事里说 Mia gives the cat some milk。"
+        }
+      ],
+      "talk": "问孩子：小猫饿了，你会给它什么？"
+    },
+    {
+      "id": "st-moon",
+      "level": "sprout",
+      "theme": "space",
+      "emoji": "🌙",
+      "title": "Up to the Moon",
+      "title_zh": "去月亮",
+      "minutes": 2,
+      "paragraphs": [
+        "Sam looks up. He sees the moon. The moon is big and white.",
+        "Sam has a toy rocket. The rocket goes up, up, up!",
+        "\"Hello, moon!\" says Sam. \"Do you see me?\"",
+        "The moon says nothing. But Sam smiles."
+      ],
+      "glossary": [
+        {
+          "word": "moon",
+          "zh": "月亮"
+        },
+        {
+          "word": "rocket",
+          "zh": "火箭"
+        },
+        {
+          "word": "up",
+          "zh": "向上"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "What does Sam see?",
+          "prompt_zh": "山姆看到了什么？",
+          "options": [
+            "The moon",
+            "A car",
+            "A dog"
+          ],
+          "answer_index": 0,
+          "explain_zh": "第一句就说了 He sees the moon。"
+        }
+      ],
+      "talk": "睡前一起抬头看月亮，说一遍 Hello, moon!"
+    },
+    {
+      "id": "st-night",
+      "level": "sprout",
+      "theme": "bedtime",
+      "emoji": "🌛",
+      "title": "Good Night, Sun",
+      "title_zh": "太阳晚安",
+      "minutes": 2,
+      "paragraphs": [
+        "The sun is up. The sun is yellow and warm.",
+        "Then the sun goes down. The sky is dark.",
+        "The moon comes up. The stars come out. One, two, three!",
+        "Mom says, \"Good night.\" The sun is sleeping. So is Sam."
+      ],
+      "glossary": [
+        {
+          "word": "sun",
+          "zh": "太阳"
+        },
+        {
+          "word": "star",
+          "zh": "星星"
+        },
+        {
+          "word": "night",
+          "zh": "夜晚"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "What comes up when the sun goes down?",
+          "prompt_zh": "太阳下山后谁出来了？",
+          "options": [
+            "The moon",
+            "A bus",
+            "A bird"
+          ],
+          "answer_index": 0,
+          "explain_zh": "The moon comes up. The stars come out."
+        }
+      ],
+      "talk": "关灯前一起数三颗星星，然后说 Good night。"
+    },
+    {
+      "id": "st-map",
+      "level": "explorer",
+      "theme": "adventure",
+      "emoji": "🗺️",
+      "title": "The Map in the Attic",
+      "title_zh": "阁楼里的地图",
+      "minutes": 3,
+      "paragraphs": [
+        "On Saturday, Leo found an old map in the attic. It was brown and soft, and it showed a tree behind the garden.",
+        "Leo and his dad walked to the tree. Under a big stone, they found a small box. Inside the box was a key and a note: \"For the next explorer.\"",
+        "Leo laughed. \"So there is no gold?\" \"No gold,\" said his dad. \"But someone wanted you to find this.\"",
+        "They put the map back under the stone, so another child could find it one day."
+      ],
+      "glossary": [
+        {
+          "word": "attic",
+          "zh": "阁楼"
+        },
+        {
+          "word": "explorer",
+          "zh": "探险家"
+        },
+        {
+          "word": "stone",
+          "zh": "石头"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "Where did Leo find the map?",
+          "prompt_zh": "里奥在哪里找到地图？",
+          "options": [
+            "In the attic",
+            "At school",
+            "In the garden"
+          ],
+          "answer_index": 0,
+          "explain_zh": "第一句：Leo found an old map in the attic。"
+        },
+        {
+          "prompt": "What was inside the box?",
+          "prompt_zh": "盒子里有什么？",
+          "options": [
+            "A key and a note",
+            "Gold and coins",
+            "A small toy"
+          ],
+          "answer_index": 0,
+          "explain_zh": "Inside the box was a key and a note。"
+        }
+      ],
+      "talk": "问孩子：如果让你给下一个小朋友留一句话，你会写什么？"
+    },
+    {
+      "id": "st-duck",
+      "level": "explorer",
+      "theme": "animals",
+      "emoji": "🦆",
+      "title": "The Duck Who Could Not Swim",
+      "title_zh": "不敢下水的小鸭",
+      "minutes": 3,
+      "paragraphs": [
+        "Pip was a small duck, but he was afraid of water. Every morning his sisters swam in the pond. Pip sat on the grass and watched.",
+        "One day, a little frog fell into the pond. It kicked and kicked, but the water was too deep.",
+        "Pip ran to the water. He did not think about being afraid. He swam to the frog and pushed it to the grass.",
+        "\"You can swim!\" said his sisters. Pip looked at the water and smiled. \"I forgot to be scared,\" he said."
+      ],
+      "glossary": [
+        {
+          "word": "afraid",
+          "zh": "害怕"
+        },
+        {
+          "word": "pond",
+          "zh": "池塘"
+        },
+        {
+          "word": "deep",
+          "zh": "深的"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "Why did Pip go into the water?",
+          "prompt_zh": "皮普为什么下水？",
+          "options": [
+            "To help the frog",
+            "To play a game",
+            "To find food"
+          ],
+          "answer_index": 0,
+          "explain_zh": "小青蛙掉进池塘，皮普游过去把它推到草地上。"
+        },
+        {
+          "prompt": "What does \"I forgot to be scared\" mean?",
+          "prompt_zh": "「我忘了害怕」是什么意思？",
+          "options": [
+            "He was too busy helping to feel afraid",
+            "He was never afraid",
+            "He wanted to sleep"
+          ],
+          "answer_index": 0,
+          "explain_zh": "他专心救人，就顾不上害怕了——勇气常常是这样出现的。"
+        }
+      ],
+      "talk": "问孩子：你做过哪件「忘了害怕」的事？"
+    },
+    {
+      "id": "st-letter",
+      "level": "explorer",
+      "theme": "space",
+      "emoji": "✉️",
+      "title": "A Letter to the Stars",
+      "title_zh": "给星星的信",
+      "minutes": 3,
+      "paragraphs": [
+        "Nia wanted to talk to the stars. So she wrote a letter: \"Dear stars, what do you see at night?\"",
+        "She put the letter in a balloon and let it go. The balloon went up and up until it was a small dot.",
+        "The next night, Nia looked at the sky. One star seemed brighter than the others. \"Maybe that is my answer,\" she said.",
+        "So she wrote another letter. This time she asked, \"What should I learn next?\""
+      ],
+      "glossary": [
+        {
+          "word": "letter",
+          "zh": "信"
+        },
+        {
+          "word": "balloon",
+          "zh": "气球"
+        },
+        {
+          "word": "bright",
+          "zh": "明亮的"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "How did Nia send her letter?",
+          "prompt_zh": "妮娅怎么把信送出去的？",
+          "options": [
+            "In a balloon",
+            "By email",
+            "By boat"
+          ],
+          "answer_index": 0,
+          "explain_zh": "She put the letter in a balloon and let it go。"
+        },
+        {
+          "prompt": "What did Nia ask in the second letter?",
+          "prompt_zh": "第二封信她问了什么？",
+          "options": [
+            "What should I learn next?",
+            "Where do you live?",
+            "Can you come down?"
+          ],
+          "answer_index": 0,
+          "explain_zh": "最后一句是 What should I learn next?"
+        }
+      ],
+      "talk": "和孩子一起写一封给星星的短信，贴在床头。"
+    },
+    {
+      "id": "st-quiet",
+      "level": "explorer",
+      "theme": "bedtime",
+      "emoji": "🛏️",
+      "title": "The Quiet House",
+      "title_zh": "安静的房子",
+      "minutes": 3,
+      "paragraphs": [
+        "At night, the house made small sounds. The floor said creak. The window said tap, tap.",
+        "Mia pulled the blanket up to her chin. \"Who is there?\" she whispered.",
+        "Something jumped on the bed. It was her cat, warm and soft. \"Oh, it's you,\" said Mia.",
+        "The house said creak. The window said tap, tap. This time the sounds were like a song. Mia closed her eyes."
+      ],
+      "glossary": [
+        {
+          "word": "creak",
+          "zh": "嘎吱响"
+        },
+        {
+          "word": "whisper",
+          "zh": "小声说"
+        },
+        {
+          "word": "blanket",
+          "zh": "毯子"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "What did Mia think the sounds were at first?",
+          "prompt_zh": "米娅一开始以为声音是什么？",
+          "options": [
+            "Someone in the room",
+            "A song",
+            "The rain"
+          ],
+          "answer_index": 0,
+          "explain_zh": "她小声问 Who is there?，说明她以为有人。"
+        },
+        {
+          "prompt": "Why were the sounds like a song at the end?",
+          "prompt_zh": "为什么最后声音像一首歌？",
+          "options": [
+            "Because she felt safe",
+            "Because the cat sang",
+            "Because the window was new"
+          ],
+          "answer_index": 0,
+          "explain_zh": "知道了是猫以后，她不再害怕，同样的声音就变得好听了。"
+        }
+      ],
+      "talk": "关灯后一起听 10 秒钟家里的声音，各自说出听到了什么。"
+    },
+    {
+      "id": "st-bridge",
+      "level": "pathfinder",
+      "theme": "adventure",
+      "emoji": "🌉",
+      "title": "The Bridge We Built",
+      "title_zh": "我们搭的桥",
+      "minutes": 4,
+      "paragraphs": [
+        "After the storm, the small bridge near the school was broken. The river was too wide to jump, so every child had to walk twenty minutes around it.",
+        "On Monday, Ana brought a rope. Tom brought two long boards. The teacher brought gloves. For three afternoons they worked after class. Some children held the boards. Others tied the rope. Nobody was the boss.",
+        "On Thursday the bridge was ready. It was not beautiful, but it was strong. The principal asked who had built it.",
+        "\"We did,\" said the class. Then Ana added, \"It is easy to build a bridge. It is harder to decide to start.\""
+      ],
+      "glossary": [
+        {
+          "word": "storm",
+          "zh": "暴风雨"
+        },
+        {
+          "word": "board",
+          "zh": "木板"
+        },
+        {
+          "word": "principal",
+          "zh": "校长"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "Why did the children have to walk twenty minutes?",
+          "prompt_zh": "为什么孩子们要多走二十分钟？",
+          "options": [
+            "The bridge was broken",
+            "The bus was late",
+            "The gate was closed"
+          ],
+          "answer_index": 0,
+          "explain_zh": "暴风雨后桥断了，河水太宽跳不过去。"
+        },
+        {
+          "prompt": "Who was the leader of the building team?",
+          "prompt_zh": "搭桥小队的队长是谁？",
+          "options": [
+            "Nobody — they shared the work",
+            "Ana",
+            "The principal"
+          ],
+          "answer_index": 0,
+          "explain_zh": "文中明说 Nobody was the boss：大家分担工作。"
+        },
+        {
+          "prompt": "What does Ana's last sentence mean?",
+          "prompt_zh": "安娜最后那句话是什么意思？",
+          "options": [
+            "Starting is the hardest part",
+            "Bridges are boring",
+            "The bridge is too small"
+          ],
+          "answer_index": 0,
+          "explain_zh": "搭桥不难，难的是决定「现在就动手」。"
+        }
+      ],
+      "talk": "问孩子：你们班有没有一件「大家都抱怨但没人开始」的事？"
+    },
+    {
+      "id": "st-fox",
+      "level": "pathfinder",
+      "theme": "animals",
+      "emoji": "🦊",
+      "title": "The Fox in the City",
+      "title_zh": "城市里的狐狸",
+      "minutes": 4,
+      "paragraphs": [
+        "People in the city began to see a fox at night. It walked behind the shops and slept under an old car. Some people were afraid. Others left food for it.",
+        "A girl named Rin watched the fox for a week and wrote down everything it did. She noticed that the fox never went near the road when cars were fast. It waited. It listened.",
+        "Rin showed her notes to the neighbours. \"It is not dangerous,\" she said. \"It is careful. But the food brings it closer to the road.\"",
+        "So the neighbours stopped leaving food. Instead, they built a small garden with tall grass behind the shops. The fox still comes at night, but now it has somewhere to hide."
+      ],
+      "glossary": [
+        {
+          "word": "neighbour",
+          "zh": "邻居"
+        },
+        {
+          "word": "notice",
+          "zh": "注意到"
+        },
+        {
+          "word": "hide",
+          "zh": "躲藏"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "What did Rin do before she spoke to the neighbours?",
+          "prompt_zh": "凜在跟邻居说话之前做了什么？",
+          "options": [
+            "Watched the fox and took notes",
+            "Called the police",
+            "Fed the fox"
+          ],
+          "answer_index": 0,
+          "explain_zh": "她观察了一周，把狐狸的行为记下来再说话。"
+        },
+        {
+          "prompt": "Why did the neighbours stop leaving food?",
+          "prompt_zh": "邻居为什么不再放食物？",
+          "options": [
+            "Food made the fox come near the road",
+            "The food was too expensive",
+            "The fox did not like it"
+          ],
+          "answer_index": 0,
+          "explain_zh": "Rin 指出食物会让狐狸靠近马路，反而危险。"
+        },
+        {
+          "prompt": "What is the best word for what Rin did?",
+          "prompt_zh": "凜做的事最贴切的词是什么？",
+          "options": [
+            "She investigated",
+            "She guessed",
+            "She complained"
+          ],
+          "answer_index": 0,
+          "explain_zh": "观察 + 记录 + 用证据说服别人，这就是 investigate。"
+        }
+      ],
+      "talk": "问孩子：看到流浪动物，怎么帮才是真的帮？"
+    },
+    {
+      "id": "st-scope",
+      "level": "pathfinder",
+      "theme": "space",
+      "emoji": "🔭",
+      "title": "The Girl Who Fixed the Telescope",
+      "title_zh": "修望远镜的女孩",
+      "minutes": 4,
+      "paragraphs": [
+        "The school telescope had been broken for a year. Everyone said it needed a new part from another city, and nobody ordered it.",
+        "On a rainy afternoon, Mei opened the box of old parts in the science room. She found a small screw that looked almost right. She tried it. The telescope moved.",
+        "Then she found a piece of soft cloth and cleaned the lens. She turned the telescope to the window and saw the edge of the roof — clear, for the first time in a year.",
+        "That night the sky was clear. Mei pointed the telescope at the moon and saw the edge of a crater. Her teacher said, \"You fixed it.\" Mei said, \"I did not fix it. I tried one small thing, then another.\""
+      ],
+      "glossary": [
+        {
+          "word": "telescope",
+          "zh": "望远镜"
+        },
+        {
+          "word": "lens",
+          "zh": "镜片"
+        },
+        {
+          "word": "crater",
+          "zh": "环形山"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "What was the first thing Mei found?",
+          "prompt_zh": "梅最先找到的是什么？",
+          "options": [
+            "A small screw",
+            "A new lens",
+            "A book about stars"
+          ],
+          "answer_index": 0,
+          "explain_zh": "她在旧零件盒里找到一颗差不多的螺丝。"
+        },
+        {
+          "prompt": "Why did nobody fix it for a year?",
+          "prompt_zh": "为什么一年没人修？",
+          "options": [
+            "Everyone believed it needed an outside part",
+            "Nobody liked the telescope",
+            "It was too heavy"
+          ],
+          "answer_index": 0,
+          "explain_zh": "大家都以为必须从别的城市订新零件，于是没人动手。"
+        },
+        {
+          "prompt": "What is Mei's point in the last sentence?",
+          "prompt_zh": "梅最后一句话的意思是什么？",
+          "options": [
+            "Small attempts add up to big results",
+            "She is very clever",
+            "Teachers should fix things"
+          ],
+          "answer_index": 0,
+          "explain_zh": "她强调不是一次修好，而是一个小尝试接一个小尝试。"
+        }
+      ],
+      "talk": "问孩子：家里有什么东西坏了很久？可以先试哪一个小动作？"
+    },
+    {
+      "id": "st-light",
+      "level": "pathfinder",
+      "theme": "bedtime",
+      "emoji": "💡",
+      "title": "The Last Light",
+      "title_zh": "最后一盏灯",
+      "minutes": 3,
+      "paragraphs": [
+        "Every night, Grandpa turned off the lights in the house one by one. He started with the kitchen, then the hall, then the small lamp by the stairs.",
+        "His grandson Jun followed him and counted. \"Why do you do it in the same order?\" Jun asked. \"Because the house needs to say good night slowly,\" said Grandpa.",
+        "Years later, Jun turned off the lights in his own flat. Kitchen, hall, lamp. He stood in the dark for a moment and thought of his grandfather.",
+        "Then he went to his daughter's room and said, \"The house needs to say good night slowly. Do you want to help me tomorrow?\""
+      ],
+      "glossary": [
+        {
+          "word": "hall",
+          "zh": "走廊"
+        },
+        {
+          "word": "lamp",
+          "zh": "台灯"
+        },
+        {
+          "word": "flat",
+          "zh": "公寓"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "Why did Grandpa always use the same order?",
+          "prompt_zh": "爷爷为什么总用同样的顺序？",
+          "options": [
+            "It was a slow good night ritual",
+            "He was afraid of the dark",
+            "He forgot the other rooms"
+          ],
+          "answer_index": 0,
+          "explain_zh": "他说房子需要慢慢地说晚安——这是一个仪式。"
+        },
+        {
+          "prompt": "What did Jun do years later?",
+          "prompt_zh": "多年后 Jun 做了什么？",
+          "options": [
+            "He repeated the ritual with his daughter",
+            "He moved to a bigger house",
+            "He stopped using lamps"
+          ],
+          "answer_index": 0,
+          "explain_zh": "他照着做，还邀请女儿一起——仪式被传下去了。"
+        },
+        {
+          "prompt": "What is this story mostly about?",
+          "prompt_zh": "这个故事主要在讲什么？",
+          "options": [
+            "Small family habits carry memory",
+            "How to save electricity",
+            "A boy who could not sleep"
+          ],
+          "answer_index": 0,
+          "explain_zh": "关灯的顺序不重要，重要的是它承载的记忆与陪伴。"
+        }
+      ],
+      "talk": "问孩子：我们家有什么「每天一样」的小事？"
+    }
+  ]
+}

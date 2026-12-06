@@ -617,6 +617,7 @@ PYTHONPATH=. python scripts/load_test_agent_chat.py \
 - [共享网关架构 ADR](docs/adr/0001-omniroute-shared-gateway.md)
 - [单组织信任边界 ADR](docs/adr/0002-single-organization-trust-boundary.md)
 - [项目代码落实方案](项目代码落实.md)
+- [星芽英语 StarSprout：3-12 岁英语启蒙子项目](kids/README.md)（调研 × AI 教育方法论 × H5 / 客户端 / 后端 API）
 
 ## 许可证
 

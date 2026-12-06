@@ -1,0 +1,698 @@
+{
+  "version": 5,
+  "updated": "2026-12-04",
+  "note": "种子课程库。每个 unit 带 'I can ...' 可观测目标；item 是最小可练项，skill 用于能力雷达。",
+  "levels": [
+    {
+      "id": "sprout",
+      "name": "Sprout · 小芽",
+      "cefr": "Pre-A1",
+      "age_min": 3,
+      "age_max": 5,
+      "accent": "en-US",
+      "units": [
+        {
+          "id": "u1-hello",
+          "title": "Hello, Friends!",
+          "title_zh": "你好，朋友",
+          "theme": "greetings",
+          "can_do": "I can greet a friend and say my name.",
+          "can_do_zh": "我能用英语打招呼，并说出自己的名字。",
+          "items": [
+            {"id": "s-hello", "type": "word", "text": "Hello!", "zh": "你好", "emoji": "👋", "difficulty": 1, "skills": ["listening", "speaking"]},
+            {"id": "s-hi", "type": "word", "text": "Hi!", "zh": "嗨", "emoji": "🙋", "difficulty": 1, "skills": ["listening", "speaking"]},
+            {"id": "s-morning", "type": "word", "text": "Good morning", "zh": "早上好", "emoji": "🌅", "difficulty": 2, "skills": ["listening", "speaking"]},
+            {"id": "s-bye", "type": "word", "text": "Bye-bye", "zh": "再见", "emoji": "🖐️", "difficulty": 1, "skills": ["listening", "speaking"]},
+            {"id": "s-thanks", "type": "word", "text": "Thank you", "zh": "谢谢", "emoji": "💛", "difficulty": 2, "skills": ["speaking"]},
+            {"id": "s-name-q", "type": "sentence", "text": "What's your name?", "zh": "你叫什么名字？", "emoji": "❓", "difficulty": 2, "skills": ["listening", "speaking"]},
+            {"id": "s-name-a", "type": "sentence", "text": "My name is Lily.", "zh": "我叫 Lily。", "emoji": "🌸", "difficulty": 2, "skills": ["speaking"]},
+            {"id": "s-nice", "type": "sentence", "text": "Nice to meet you.", "zh": "很高兴认识你。", "emoji": "🤝", "difficulty": 3, "skills": ["speaking"]},
+            {"id": "s-please", "type": "word", "text": "Please", "zh": "请", "emoji": "🙏", "difficulty": 2, "skills": ["speaking"]},
+            {"id": "s-howareyou", "type": "sentence", "text": "How are you?", "zh": "你好吗？", "emoji": "😊", "difficulty": 2, "skills": ["listening", "speaking"]}
+          ]
+        },
+        {
+          "id": "u2-colors",
+          "title": "Colors All Around",
+          "title_zh": "身边的颜色",
+          "theme": "colors",
+          "can_do": "I can name colors and find them in my room.",
+          "can_do_zh": "我能说出颜色，并在房间里找到它们。",
+          "items": [
+            {"id": "s-red", "type": "word", "text": "red", "zh": "红色", "emoji": "🍎", "difficulty": 1, "skills": ["vocabulary", "listening"]},
+            {"id": "s-blue", "type": "word", "text": "blue", "zh": "蓝色", "emoji": "💙", "difficulty": 1, "skills": ["vocabulary", "listening"]},
+            {"id": "s-yellow", "type": "word", "text": "yellow", "zh": "黄色", "emoji": "🌞", "difficulty": 2, "skills": ["vocabulary"]},
+            {"id": "s-green", "type": "word", "text": "green", "zh": "绿色", "emoji": "🌿", "difficulty": 2, "skills": ["vocabulary"]},
+            {"id": "s-orange", "type": "word", "text": "orange", "zh": "橙色", "emoji": "🍊", "difficulty": 2, "skills": ["vocabulary"]},
+            {"id": "s-circle", "type": "word", "text": "circle", "zh": "圆形", "emoji": "⭕", "difficulty": 2, "skills": ["vocabulary"]},
+            {"id": "s-star", "type": "word", "text": "star", "zh": "星星", "emoji": "⭐", "difficulty": 2, "skills": ["vocabulary"]},
+            {"id": "s-isred", "type": "sentence", "text": "It is red.", "zh": "它是红色的。", "emoji": "🔴", "difficulty": 2, "skills": ["speaking", "grammar"]},
+            {"id": "s-isee", "type": "sentence", "text": "I see a blue star.", "zh": "我看到一颗蓝色的星星。", "emoji": "🔵", "difficulty": 3, "skills": ["speaking", "reading"]},
+            {"id": "s-whatcolor", "type": "sentence", "text": "What color is it?", "zh": "它是什么颜色？", "emoji": "🎨", "difficulty": 3, "skills": ["listening", "speaking"]}
+          ]
+        },
+        {
+          "id": "u3-animals",
+          "title": "On the Farm",
+          "title_zh": "农场里的朋友",
+          "theme": "animals",
+          "can_do": "I can name farm animals and their sounds.",
+          "can_do_zh": "我能说出农场动物的名字和叫声。",
+          "items": [
+            {"id": "s-cat", "type": "word", "text": "cat", "zh": "猫", "emoji": "🐱", "difficulty": 1, "skills": ["vocabulary", "phonics"]},
+            {"id": "s-dog", "type": "word", "text": "dog", "zh": "狗", "emoji": "🐶", "difficulty": 1, "skills": ["vocabulary", "phonics"]},
+            {"id": "s-duck", "type": "word", "text": "duck", "zh": "鸭子", "emoji": "🦆", "difficulty": 2, "skills": ["vocabulary", "phonics"]},
+            {"id": "s-cow", "type": "word", "text": "cow", "zh": "奶牛", "emoji": "🐮", "difficulty": 2, "skills": ["vocabulary"]},
+            {"id": "s-pig", "type": "word", "text": "pig", "zh": "猪", "emoji": "🐷", "difficulty": 2, "skills": ["vocabulary"]},
+            {"id": "s-bird", "type": "word", "text": "bird", "zh": "小鸟", "emoji": "🐦", "difficulty": 2, "skills": ["vocabulary"]},
+            {"id": "s-big", "type": "word", "text": "big", "zh": "大的", "emoji": "🐘", "difficulty": 2, "skills": ["vocabulary"]},
+            {"id": "s-small", "type": "word", "text": "small", "zh": "小的", "emoji": "🐜", "difficulty": 2, "skills": ["vocabulary"]},
+            {"id": "s-catbig", "type": "sentence", "text": "The cat is big.", "zh": "这只猫很大。", "emoji": "🐈", "difficulty": 3, "skills": ["reading", "speaking"]},
+            {"id": "s-iseeduck", "type": "sentence", "text": "I see a duck. Quack!", "zh": "我看见一只鸭子。嘎！", "emoji": "🦆", "difficulty": 3, "skills": ["speaking"]},
+            {"id": "s-whatsound", "type": "sentence", "text": "What does the cow say?", "zh": "奶牛怎么叫？", "emoji": "❓", "difficulty": 3, "skills": ["listening", "speaking"]},
+            {"id": "s-moo", "type": "word", "text": "Moo!", "zh": "哞", "emoji": "🐄", "difficulty": 1, "skills": ["speaking", "phonics"]}
+          ]
+        },
+        {
+          "id": "u4-routine",
+          "title": "My Day",
+          "title_zh": "我的一天",
+          "theme": "routine",
+          "can_do": "I can say what I do in the morning and at night.",
+          "can_do_zh": "我能说出早上和晚上做的事情。",
+          "items": [
+            {"id": "s-wake", "type": "word", "text": "wake up", "zh": "起床", "emoji": "⏰", "difficulty": 2, "skills": ["vocabulary"]},
+            {"id": "s-brush", "type": "word", "text": "brush my teeth", "zh": "刷牙", "emoji": "🪥", "difficulty": 3, "skills": ["vocabulary"]},
+            {"id": "s-wash", "type": "word", "text": "wash my hands", "zh": "洗手", "emoji": "🧼", "difficulty": 3, "skills": ["vocabulary"]},
+            {"id": "s-eat", "type": "word", "text": "eat breakfast", "zh": "吃早饭", "emoji": "🥣", "difficulty": 3, "skills": ["vocabulary"]},
+            {"id": "s-play", "type": "word", "text": "play", "zh": "玩", "emoji": "🧸", "difficulty": 1, "skills": ["vocabulary"]},
+            {"id": "s-sleep", "type": "word", "text": "sleep", "zh": "睡觉", "emoji": "🌙", "difficulty": 2, "skills": ["vocabulary"]},
+            {"id": "s-hungry", "type": "word", "text": "I'm hungry.", "zh": "我饿了。", "emoji": "😋", "difficulty": 2, "skills": ["speaking"]},
+            {"id": "s-tired", "type": "word", "text": "I'm tired.", "zh": "我累了。", "emoji": "😴", "difficulty": 2, "skills": ["speaking"]},
+            {"id": "s-goodnight", "type": "sentence", "text": "Good night, Mom!", "zh": "晚安，妈妈！", "emoji": "🌛", "difficulty": 2, "skills": ["speaking"]},
+            {"id": "s-iwash", "type": "sentence", "text": "I wash my hands before lunch.", "zh": "午饭前我洗手。", "emoji": "🍽️", "difficulty": 4, "skills": ["reading", "grammar"]},
+            {"id": "s-lets", "type": "sentence", "text": "Let's play together!", "zh": "我们一起玩吧！", "emoji": "🤗", "difficulty": 3, "skills": ["speaking"]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "explorer",
+      "name": "Explorer · 探索者",
+      "cefr": "A1",
+      "age_min": 6,
+      "age_max": 8,
+      "accent": "en-US",
+      "units": [
+        {
+          "id": "u5-shorta",
+          "title": "Phonics: Short a",
+          "title_zh": "自然拼读：短音 a",
+          "theme": "phonics",
+          "can_do": "I can blend CVC words with short a and read a sentence.",
+          "can_do_zh": "我能拼读含短音 a 的 CVC 单词，并读出一个句子。",
+          "reader": {
+            "title": "A Cat and a Rat",
+            "title_zh": "一只猫和一只老鼠",
+            "minutes": 2,
+            "text": "Sam has a cat. The cat is black. The cat sees a rat. The rat runs to a mat. The cat runs after the rat. \"Stop!\" says Sam. The cat stops. The rat is sad. Sam gives the rat a bit of jam. Now the cat and the rat nap on the mat.",
+            "glossary": [
+              {
+                "word": "mat",
+                "zh": "垫子"
+              },
+              {
+                "word": "jam",
+                "zh": "果酱"
+              },
+              {
+                "word": "nap",
+                "zh": "打盹"
+              }
+            ],
+            "question": {
+              "prompt": "Where does the rat go?",
+              "prompt_zh": "老鼠跑到哪里去了？",
+              "options": [
+                "It runs to a mat.",
+                "It runs to a shop.",
+                "It naps in a bag."
+              ],
+              "answer_index": 0,
+              "explain_zh": "故事里说 the rat runs to a mat，它躲到了垫子上。"
+            }
+          },
+          "items": [
+            {"id": "e-cat", "type": "phonics", "text": "c-a-t → cat", "zh": "猫", "emoji": "🐱", "difficulty": 2, "skills": ["phonics", "reading"]},
+            {"id": "e-bat", "type": "phonics", "text": "b-a-t → bat", "zh": "蝙蝠", "emoji": "🦇", "difficulty": 2, "skills": ["phonics"]},
+            {"id": "e-hat", "type": "phonics", "text": "h-a-t → hat", "zh": "帽子", "emoji": "🎩", "difficulty": 2, "skills": ["phonics"]},
+            {"id": "e-map", "type": "phonics", "text": "m-a-p → map", "zh": "地图", "emoji": "🗺️", "difficulty": 2, "skills": ["phonics"]},
+            {"id": "e-sad", "type": "phonics", "text": "s-a-d → sad", "zh": "难过的", "emoji": "😢", "difficulty": 2, "skills": ["phonics"]},
+            {"id": "e-rat", "type": "phonics", "text": "r-a-t → rat", "zh": "老鼠", "emoji": "🐀", "difficulty": 3, "skills": ["phonics"]},
+            {"id": "e-catsat", "type": "sentence", "text": "The cat sat on a mat.", "zh": "猫坐在垫子上。", "emoji": "🛏️", "difficulty": 3, "skills": ["reading"]},
+            {"id": "e-has", "type": "sentence", "text": "Pat has a red hat.", "zh": "Pat 有一顶红帽子。", "emoji": "🎒", "difficulty": 3, "skills": ["reading"]},
+            {"id": "e-sound", "type": "word", "text": "short /æ/", "zh": "短音 æ", "emoji": "🔊", "difficulty": 2, "skills": ["phonics", "speaking"]},
+            {"id": "e-abad", "type": "sentence", "text": "A bad rat ran.", "zh": "一只坏老鼠跑走了。", "emoji": "🏃", "difficulty": 3, "skills": ["reading"]}
+          ]
+        },
+        {
+          "id": "u6-school",
+          "title": "At School",
+          "title_zh": "在学校",
+          "theme": "school",
+          "can_do": "I can ask for things and follow a simple instruction.",
+          "can_do_zh": "我能礼貌地要东西，并听懂简单指令。",
+          "reader": {
+            "title": "The Lost Pencil",
+            "title_zh": "不见的铅笔",
+            "minutes": 2,
+            "text": "Mia is at school. She has a red pencil. She draws a sun and a tree. Then the pencil is not on her desk. \"Where is my pencil?\" she asks. Tom looks under the desk. Ana looks in the box. The pencil is in Mia's pocket! Everyone laughs. Mia says, \"Thank you for helping me.\"",
+            "glossary": [
+              {
+                "word": "pencil",
+                "zh": "铅笔"
+              },
+              {
+                "word": "desk",
+                "zh": "书桌"
+              },
+              {
+                "word": "pocket",
+                "zh": "口袋"
+              }
+            ],
+            "question": {
+              "prompt": "Where was the pencil?",
+              "prompt_zh": "铅笔在哪里？",
+              "options": [
+                "In Mia's pocket.",
+                "Under the desk.",
+                "In the box."
+              ],
+              "answer_index": 0,
+              "explain_zh": "最后大家发现 The pencil is in Mia's pocket。"
+            }
+          },
+          "items": [
+            {"id": "e-pencil", "type": "word", "text": "pencil", "zh": "铅笔", "emoji": "✏️", "difficulty": 2, "skills": ["vocabulary"]},
+            {"id": "e-book", "type": "word", "text": "book", "zh": "书", "emoji": "📚", "difficulty": 1, "skills": ["vocabulary"]},
+            {"id": "e-bag", "type": "word", "text": "schoolbag", "zh": "书包", "emoji": "🎒", "difficulty": 2, "skills": ["vocabulary"]},
+            {"id": "e-eraser", "type": "word", "text": "eraser", "zh": "橡皮", "emoji": "🧽", "difficulty": 3, "skills": ["vocabulary"]},
+            {"id": "e-chair", "type": "word", "text": "chair", "zh": "椅子", "emoji": "🪑", "difficulty": 2, "skills": ["vocabulary"]},
+            {"id": "e-desk", "type": "word", "text": "desk", "zh": "书桌", "emoji": "🛠️", "difficulty": 2, "skills": ["vocabulary"]},
+            {"id": "e-canihave", "type": "sentence", "text": "Can I have a pencil, please?", "zh": "我可以要一支铅笔吗？", "emoji": "🙋", "difficulty": 3, "skills": ["speaking", "grammar"]},
+            {"id": "e-whereis", "type": "sentence", "text": "Where is my book?", "zh": "我的书在哪里？", "emoji": "🔍", "difficulty": 3, "skills": ["speaking"]},
+            {"id": "e-open", "type": "sentence", "text": "Open your book, please.", "zh": "请打开书。", "emoji": "📖", "difficulty": 3, "skills": ["listening"]},
+            {"id": "e-hereyou", "type": "sentence", "text": "Here you are.", "zh": "给你。", "emoji": "🤲", "difficulty": 2, "skills": ["speaking"]},
+            {"id": "e-thankyou", "type": "sentence", "text": "You're welcome.", "zh": "不客气。", "emoji": "😊", "difficulty": 3, "skills": ["speaking"]},
+            {"id": "e-share", "type": "sentence", "text": "Let's share the crayons.", "zh": "我们分享蜡笔吧。", "emoji": "🖍️", "difficulty": 4, "skills": ["speaking"]}
+          ]
+        },
+        {
+          "id": "u7-food",
+          "title": "Yummy Food",
+          "title_zh": "好吃的",
+          "theme": "food",
+          "can_do": "I can say what I like and don't like, and ask a friend.",
+          "can_do_zh": "我能表达喜欢和不喜欢，并询问同伴。",
+          "reader": {
+            "title": "Soup for Everyone",
+            "title_zh": "大家的汤",
+            "minutes": 2,
+            "text": "Dad makes soup on Sunday. He puts carrots, beans and rice in a big pot. It smells good. I cut the bread. My sister sets the table. Grandma says, \"This soup tastes like home.\" We eat together and talk about our week. After dinner, I wash the bowls and my sister dries them.",
+            "glossary": [
+              {
+                "word": "soup",
+                "zh": "汤"
+              },
+              {
+                "word": "pot",
+                "zh": "锅"
+              },
+              {
+                "word": "bowl",
+                "zh": "碗"
+              }
+            ],
+            "question": {
+              "prompt": "What do the children do after dinner?",
+              "prompt_zh": "晚饭后孩子们做什么？",
+              "options": [
+                "They wash and dry the bowls.",
+                "They make more soup.",
+                "They go to the shop."
+              ],
+              "answer_index": 0,
+              "explain_zh": "最后一句：I wash the bowls and my sister dries them。"
+            }
+          },
+          "items": [
+            {"id": "e-apple", "type": "word", "text": "apple", "zh": "苹果", "emoji": "🍎", "difficulty": 1, "skills": ["vocabulary"]},
+            {"id": "e-banana", "type": "word", "text": "banana", "zh": "香蕉", "emoji": "🍌", "difficulty": 2, "skills": ["vocabulary"]},
+            {"id": "e-milk", "type": "word", "text": "milk", "zh": "牛奶", "emoji": "🥛", "difficulty": 1, "skills": ["vocabulary"]},
+            {"id": "e-bread", "type": "word", "text": "bread", "zh": "面包", "emoji": "🍞", "difficulty": 2, "skills": ["vocabulary"]},
+            {"id": "e-carrot", "type": "word", "text": "carrot", "zh": "胡萝卜", "emoji": "🥕", "difficulty": 2, "skills": ["vocabulary"]},
+            {"id": "e-egg", "type": "word", "text": "egg", "zh": "鸡蛋", "emoji": "🥚", "difficulty": 1, "skills": ["vocabulary"]},
+            {"id": "e-like", "type": "sentence", "text": "I like apples.", "zh": "我喜欢苹果。", "emoji": "😋", "difficulty": 2, "skills": ["speaking", "grammar"]},
+            {"id": "e-dontlike", "type": "sentence", "text": "I don't like carrots.", "zh": "我不喜欢胡萝卜。", "emoji": "😖", "difficulty": 3, "skills": ["speaking", "grammar"]},
+            {"id": "e-doyoulike", "type": "sentence", "text": "Do you like milk?", "zh": "你喜欢牛奶吗？", "emoji": "🥛", "difficulty": 3, "skills": ["speaking"]},
+            {"id": "e-yesido", "type": "sentence", "text": "Yes, I do!", "zh": "是的，我喜欢！", "emoji": "✅", "difficulty": 2, "skills": ["speaking"]},
+            {"id": "e-more", "type": "sentence", "text": "Can I have some more, please?", "zh": "我可以再要一点吗？", "emoji": "🍽️", "difficulty": 4, "skills": ["speaking"]},
+            {"id": "e-tryit", "type": "sentence", "text": "Try it! It's yummy.", "zh": "尝尝！很好吃。", "emoji": "🥄", "difficulty": 3, "skills": ["speaking"]}
+          ]
+        },
+        {
+          "id": "u8-weather",
+          "title": "Weather Week",
+          "title_zh": "天气一周",
+          "theme": "weather",
+          "can_do": "I can talk about the weather and choose clothes.",
+          "can_do_zh": "我能描述天气，并选择合适的衣服。",
+          "reader": {
+            "title": "A Week of Weather",
+            "title_zh": "一周的天气",
+            "minutes": 2,
+            "text": "On Monday it was sunny, so we played outside. On Tuesday it rained, and we read books. Wednesday was windy; our hats flew away! Thursday was cold, so we wore coats. On Friday the sun came back. We made a chart with a picture for every day. \"Weather changes a lot,\" said our teacher.",
+            "glossary": [
+              {
+                "word": "windy",
+                "zh": "有风的"
+              },
+              {
+                "word": "coat",
+                "zh": "外套"
+              },
+              {
+                "word": "chart",
+                "zh": "图表"
+              }
+            ],
+            "question": {
+              "prompt": "What did they do on the rainy day?",
+              "prompt_zh": "下雨那天他们做了什么？",
+              "options": [
+                "They read books.",
+                "They played outside.",
+                "They made a snowman."
+              ],
+              "answer_index": 0,
+              "explain_zh": "On Tuesday it rained, and we read books。"
+            }
+          },
+          "items": [
+            {"id": "e-sunny", "type": "word", "text": "sunny", "zh": "晴朗的", "emoji": "☀️", "difficulty": 2, "skills": ["vocabulary"]},
+            {"id": "e-rainy", "type": "word", "text": "rainy", "zh": "下雨的", "emoji": "🌧️", "difficulty": 2, "skills": ["vocabulary"]},
+            {"id": "e-windy", "type": "word", "text": "windy", "zh": "有风的", "emoji": "🌬️", "difficulty": 3, "skills": ["vocabulary"]},
+            {"id": "e-cloudy", "type": "word", "text": "cloudy", "zh": "多云的", "emoji": "☁️", "difficulty": 2, "skills": ["vocabulary"]},
+            {"id": "e-cold", "type": "word", "text": "cold", "zh": "冷的", "emoji": "🥶", "difficulty": 1, "skills": ["vocabulary"]},
+            {"id": "e-hot", "type": "word", "text": "hot", "zh": "热的", "emoji": "🥵", "difficulty": 1, "skills": ["vocabulary"]},
+            {"id": "e-jacket", "type": "word", "text": "jacket", "zh": "夹克", "emoji": "🧥", "difficulty": 2, "skills": ["vocabulary"]},
+            {"id": "e-howweather", "type": "sentence", "text": "How's the weather today?", "zh": "今天天气怎么样？", "emoji": "🌤️", "difficulty": 3, "skills": ["speaking"]},
+            {"id": "e-itssunny", "type": "sentence", "text": "It's sunny today.", "zh": "今天是晴天。", "emoji": "🌞", "difficulty": 2, "skills": ["speaking", "grammar"]},
+            {"id": "e-takeumbrella", "type": "sentence", "text": "It's rainy. Take an umbrella.", "zh": "下雨了，带把伞。", "emoji": "☔", "difficulty": 4, "skills": ["reading"]},
+            {"id": "e-wear", "type": "sentence", "text": "Wear a jacket. It's cold.", "zh": "穿件夹克，天冷。", "emoji": "🧣", "difficulty": 4, "skills": ["listening"]},
+            {"id": "e-weekend", "type": "sentence", "text": "On sunny days, we go to the park.", "zh": "晴天我们去公园。", "emoji": "🏞️", "difficulty": 5, "skills": ["reading"]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pathfinder",
+      "name": "Pathfinder · 远行者",
+      "cefr": "A2",
+      "age_min": 9,
+      "age_max": 12,
+      "accent": "en-GB",
+      "units": [
+        {
+          "id": "u9-blends",
+          "title": "Phonics: Digraphs",
+          "title_zh": "自然拼读：字母组合",
+          "theme": "phonics",
+          "can_do": "I can read and spell words with sh, ch and th.",
+          "can_do_zh": "我能读、拼含 sh / ch / th 的单词。",
+          "reader": {
+            "title": "The Shell Shop",
+            "title_zh": "贝壳小店",
+            "minutes": 2,
+            "text": "Shan has a shell shop. A big ship stops at the shop. Chad wants a shell. \"This shell is pink,\" says Shan. Chad puts the shell in his bag. Then a thin man asks for a chip. Shan gives him chips and fish. At six, the shop shuts. Shan counts the cash: ten coins. \"See you tomorrow!\" she says.",
+            "glossary": [
+              {
+                "word": "shell",
+                "zh": "贝壳"
+              },
+              {
+                "word": "chip",
+                "zh": "薯条"
+              },
+              {
+                "word": "cash",
+                "zh": "现金"
+              }
+            ],
+            "question": {
+              "prompt": "Why does Shan count the coins at the end?",
+              "prompt_zh": "Shan 最后为什么数硬币？",
+              "options": [
+                "Because the shop is closing and she is checking the money.",
+                "Because she wants to buy a big ship.",
+                "Because the shell is pink."
+              ],
+              "answer_index": 0,
+              "explain_zh": "关店时数钱，是在核对今天卖出了多少。"
+            }
+          },
+          "items": [
+            {"id": "p-ship", "type": "phonics", "text": "sh-i-p → ship", "zh": "船", "emoji": "🚢", "difficulty": 3, "skills": ["phonics"]},
+            {"id": "p-chip", "type": "phonics", "text": "ch-i-p → chip", "zh": "薯片", "emoji": "🍟", "difficulty": 3, "skills": ["phonics"]},
+            {"id": "p-thin", "type": "phonics", "text": "th-i-n → thin", "zh": "瘦的", "emoji": "🪶", "difficulty": 3, "skills": ["phonics"]},
+            {"id": "p-this", "type": "phonics", "text": "th-i-s → this", "zh": "这个", "emoji": "👉", "difficulty": 2, "skills": ["phonics"]},
+            {"id": "p-brush", "type": "phonics", "text": "br-u-sh → brush", "zh": "刷子", "emoji": "🖌️", "difficulty": 4, "skills": ["phonics"]},
+            {"id": "p-teacher", "type": "phonics", "text": "tea-ch-er → teacher", "zh": "老师", "emoji": "👩‍🏫", "difficulty": 3, "skills": ["phonics"]},
+            {"id": "p-weather", "type": "phonics", "text": "wea-th-er → weather", "zh": "天气", "emoji": "🌦️", "difficulty": 4, "skills": ["phonics"]},
+            {"id": "p-shop", "type": "sentence", "text": "She sells fresh fish at the shop.", "zh": "她在商店卖新鲜的鱼。", "emoji": "🐟", "difficulty": 4, "skills": ["reading"]},
+            {"id": "p-think", "type": "sentence", "text": "I think this is the third one.", "zh": "我觉得这是第三个。", "emoji": "🤔", "difficulty": 4, "skills": ["reading", "speaking"]},
+            {"id": "p-challenge", "type": "sentence", "text": "Charlie chose cheese and cherries.", "zh": "Charlie 选了奶酪和樱桃。", "emoji": "🧀", "difficulty": 5, "skills": ["reading"]}
+          ]
+        },
+        {
+          "id": "u10-past",
+          "title": "Story Time: Yesterday",
+          "title_zh": "故事时间：昨天",
+          "theme": "past",
+          "can_do": "I can tell a short story about yesterday using past tense.",
+          "can_do_zh": "我能用过去式讲一个关于昨天的短故事。",
+          "reader": {
+            "title": "Yesterday at the Lake",
+            "title_zh": "昨天在湖边",
+            "minutes": 2,
+            "text": "Yesterday my family went to the lake. We took a boat and fished for two hours. Dad caught a small fish, and I caught a big one! Then it rained, so we ran to the car. We ate sandwiches and laughed. I didn't want to go home. Next weekend we will go again.",
+            "glossary": [
+              {
+                "word": "lake",
+                "zh": "湖"
+              },
+              {
+                "word": "caught",
+                "zh": "catch 的过去式：抓到"
+              },
+              {
+                "word": "sandwich",
+                "zh": "三明治"
+              }
+            ],
+            "question": {
+              "prompt": "What happened after it started to rain?",
+              "prompt_zh": "开始下雨后发生了什么？",
+              "options": [
+                "They ran to the car.",
+                "They swam in the lake.",
+                "They caught more fish."
+              ],
+              "answer_index": 0,
+              "explain_zh": "Then it rained, so we ran to the car。"
+            }
+          },
+          "items": [
+            {"id": "p-went", "type": "word", "text": "went", "zh": "去了（go 的过去式）", "emoji": "🚶", "difficulty": 3, "skills": ["grammar"]},
+            {"id": "p-saw", "type": "word", "text": "saw", "zh": "看见了（see 的过去式）", "emoji": "👀", "difficulty": 3, "skills": ["grammar"]},
+            {"id": "p-ate", "type": "word", "text": "ate", "zh": "吃了（eat 的过去式）", "emoji": "🍜", "difficulty": 3, "skills": ["grammar"]},
+            {"id": "p-had", "type": "word", "text": "had", "zh": "有（have 的过去式）", "emoji": "🎁", "difficulty": 2, "skills": ["grammar"]},
+            {"id": "p-played", "type": "word", "text": "played", "zh": "玩了", "emoji": "⚽", "difficulty": 2, "skills": ["grammar"]},
+            {"id": "p-yesterday", "type": "word", "text": "yesterday", "zh": "昨天", "emoji": "📅", "difficulty": 2, "skills": ["vocabulary"]},
+            {"id": "p-park", "type": "sentence", "text": "Yesterday I went to the park.", "zh": "昨天我去了公园。", "emoji": "🌳", "difficulty": 3, "skills": ["speaking", "grammar"]},
+            {"id": "p-icecream", "type": "sentence", "text": "I ate ice cream with my friend.", "zh": "我和朋友吃了冰淇淋。", "emoji": "🍦", "difficulty": 4, "skills": ["speaking"]},
+            {"id": "p-whatdid", "type": "sentence", "text": "What did you do yesterday?", "zh": "你昨天做了什么？", "emoji": "❓", "difficulty": 4, "skills": ["speaking"]},
+            {"id": "p-firstthen", "type": "sentence", "text": "First we played, then we had lunch.", "zh": "我们先玩，然后吃了午饭。", "emoji": "🥪", "difficulty": 5, "skills": ["reading", "grammar"]},
+            {"id": "p-felt", "type": "sentence", "text": "I felt happy because I saw a rainbow.", "zh": "我很开心，因为我看见了彩虹。", "emoji": "🌈", "difficulty": 5, "skills": ["reading"]},
+            {"id": "p-tell", "type": "sentence", "text": "Can you tell me your story?", "zh": "你能给我讲讲你的故事吗？", "emoji": "🗣️", "difficulty": 4, "skills": ["speaking"]}
+          ]
+        },
+        {
+          "id": "u11-world",
+          "title": "Hello, World!",
+          "title_zh": "你好，世界",
+          "theme": "culture",
+          "can_do": "I can compare greetings and food in different countries.",
+          "can_do_zh": "我能比较不同国家的问候方式和食物。",
+          "reader": {
+            "title": "A Postcard from Kenya",
+            "title_zh": "来自肯尼亚的明信片",
+            "minutes": 2,
+            "text": "My cousin lives in Kenya. She sent me a postcard. On it, the sun is very big, and children are running to school. They walk an hour every morning. Her school has one computer for forty students. She says the best part of the day is reading time. I wrote back about my school and asked her what books she likes.",
+            "glossary": [
+              {
+                "word": "cousin",
+                "zh": "堂/表兄弟姐妹"
+              },
+              {
+                "word": "postcard",
+                "zh": "明信片"
+              },
+              {
+                "word": "forty",
+                "zh": "四十"
+              }
+            ],
+            "question": {
+              "prompt": "What does the cousin like best about school?",
+              "prompt_zh": "表姐最喜欢学校的什么？",
+              "options": [
+                "Reading time.",
+                "The computer.",
+                "Walking to school."
+              ],
+              "answer_index": 0,
+              "explain_zh": "She says the best part of the day is reading time。"
+            }
+          },
+          "items": [
+            {"id": "p-japan", "type": "sentence", "text": "In Japan, people bow when they meet.", "zh": "在日本，人们见面时会鞠躬。", "emoji": "🇯🇵", "difficulty": 4, "skills": ["reading"]},
+            {"id": "p-kenya", "type": "sentence", "text": "Many children in Kenya speak Swahili and English.", "zh": "肯尼亚的许多孩子说斯瓦希里语和英语。", "emoji": "🇰🇪", "difficulty": 5, "skills": ["reading"]},
+            {"id": "p-brazil", "type": "sentence", "text": "In Brazil, friends hug and say 'Oi!'.", "zh": "在巴西，朋友会拥抱并说“Oi!”。", "emoji": "🇧🇷", "difficulty": 4, "skills": ["reading"]},
+            {"id": "p-india", "type": "sentence", "text": "In India, many people eat with their right hand.", "zh": "在印度，很多人用右手吃饭。", "emoji": "🇮🇳", "difficulty": 5, "skills": ["reading"]},
+            {"id": "p-city", "type": "word", "text": "country", "zh": "国家", "emoji": "🌍", "difficulty": 3, "skills": ["vocabulary"]},
+            {"id": "p-language", "type": "word", "text": "language", "zh": "语言", "emoji": "🗣️", "difficulty": 3, "skills": ["vocabulary"]},
+            {"id": "p-tradition", "type": "word", "text": "tradition", "zh": "传统", "emoji": "🎎", "difficulty": 5, "skills": ["vocabulary"]},
+            {"id": "p-greet", "type": "word", "text": "greet", "zh": "问候", "emoji": "🤝", "difficulty": 4, "skills": ["vocabulary"]},
+            {"id": "p-compare", "type": "sentence", "text": "How is it the same? How is it different?", "zh": "哪里一样？哪里不同？", "emoji": "⚖️", "difficulty": 4, "skills": ["speaking"]},
+            {"id": "p-curious", "type": "sentence", "text": "I'm curious about how kids live there.", "zh": "我很好奇那里的孩子怎么生活。", "emoji": "🧭", "difficulty": 5, "skills": ["speaking"]},
+            {"id": "p-respect", "type": "sentence", "text": "Different is not wrong. Different is interesting.", "zh": "不一样不等于错，不一样很有趣。", "emoji": "🌏", "difficulty": 5, "skills": ["reading"]}
+          ]
+        },
+        {
+          "id": "u12-feelings",
+          "title": "How Do You Feel?",
+          "title_zh": "你的感受",
+          "theme": "sel",
+          "can_do": "I can name feelings and ask a friend how they feel.",
+          "can_do_zh": "我能说出感受，并关心朋友的心情。",
+          "reader": {
+            "title": "The Big Match",
+            "title_zh": "重要的比赛",
+            "minutes": 2,
+            "text": "Before the match, Leo felt nervous. His hands were cold and his stomach hurt. He told his coach, \"I'm worried I will miss.\" The coach said, \"Being nervous means it matters to you. Take a breath and play.\" Leo missed the first ball, then scored twice. After the match he felt proud, and a little tired. He told his little sister, \"It's okay to be nervous.\"",
+            "glossary": [
+              {
+                "word": "nervous",
+                "zh": "紧张的"
+              },
+              {
+                "word": "coach",
+                "zh": "教练"
+              },
+              {
+                "word": "proud",
+                "zh": "自豪的"
+              }
+            ],
+            "question": {
+              "prompt": "What did the coach say about being nervous?",
+              "prompt_zh": "教练怎么解释紧张？",
+              "options": [
+                "It means the game matters to you.",
+                "It means you should stop playing.",
+                "It means you will miss every ball."
+              ],
+              "answer_index": 0,
+              "explain_zh": "教练说 Being nervous means it matters to you。"
+            }
+          },
+          "items": [
+            {"id": "p-excited", "type": "word", "text": "excited", "zh": "兴奋的", "emoji": "🤩", "difficulty": 3, "skills": ["vocabulary"]},
+            {"id": "p-nervous", "type": "word", "text": "nervous", "zh": "紧张的", "emoji": "😰", "difficulty": 4, "skills": ["vocabulary"]},
+            {"id": "p-proud", "type": "word", "text": "proud", "zh": "自豪的", "emoji": "🏅", "difficulty": 3, "skills": ["vocabulary"]},
+            {"id": "p-frustrated", "type": "word", "text": "frustrated", "zh": "沮丧的", "emoji": "😤", "difficulty": 5, "skills": ["vocabulary"]},
+            {"id": "p-calm", "type": "word", "text": "calm", "zh": "平静的", "emoji": "🧘", "difficulty": 3, "skills": ["vocabulary"]},
+            {"id": "p-worried", "type": "word", "text": "worried", "zh": "担心的", "emoji": "😟", "difficulty": 4, "skills": ["vocabulary"]},
+            {"id": "p-howfeel", "type": "sentence", "text": "How are you feeling today?", "zh": "你今天感觉怎么样？", "emoji": "💬", "difficulty": 3, "skills": ["speaking"]},
+            {"id": "p-ifeel", "type": "sentence", "text": "I feel nervous before a test.", "zh": "考试前我感到紧张。", "emoji": "📝", "difficulty": 4, "skills": ["speaking"]},
+            {"id": "p-why", "type": "sentence", "text": "Why do you think she is sad?", "zh": "你觉得她为什么难过？", "emoji": "🤔", "difficulty": 4, "skills": ["speaking"]},
+            {"id": "p-help", "type": "sentence", "text": "It's okay to ask for help.", "zh": "寻求帮助是没关系的。", "emoji": "🤲", "difficulty": 3, "skills": ["reading"]},
+            {"id": "p-breathe", "type": "sentence", "text": "Take a deep breath. Let's try again.", "zh": "深呼吸，我们再试一次。", "emoji": "🌬️", "difficulty": 4, "skills": ["listening", "speaking"]},
+            {"id": "p-yet", "type": "sentence", "text": "I can't do it yet, but I'm learning.", "zh": "我还不会，但我正在学。", "emoji": "🌱", "difficulty": 4, "skills": ["speaking"]}
+          ]
+        },
+        {
+          "id": "u13-science",
+          "title": "How Does It Work?",
+          "title_zh": "它是怎么运作的",
+          "theme": "science",
+          "can_do": "I can explain a simple process in order.",
+          "can_do_zh": "我能按顺序解释一个简单的过程。",
+          "reader": {
+            "title": "Why the Ice Melts",
+            "title_zh": "冰为什么会融化",
+            "minutes": 2,
+            "text": "We did an experiment in class. First we put three ice cubes in a bowl. Then we put the bowl near the window. After ten minutes, the ice was smaller. Finally, only water was left. Why? Heat moves from warm air into the cold ice. The ice changes into water. If we put the bowl in the fridge, the ice stays longer. Our teacher said, \"Good scientists ask why.\"",
+            "glossary": [
+              {
+                "word": "experiment",
+                "zh": "实验"
+              },
+              {
+                "word": "heat",
+                "zh": "热量"
+              },
+              {
+                "word": "melt",
+                "zh": "融化"
+              }
+            ],
+            "question": {
+              "prompt": "Why did the ice become smaller?",
+              "prompt_zh": "冰为什么变小了？",
+              "options": [
+                "Heat from the air went into the ice.",
+                "The bowl was too heavy.",
+                "The window was open and it flew away."
+              ],
+              "answer_index": 0,
+              "explain_zh": "Heat moves from warm air into the cold ice —— 热量进入冰，冰变成水。"
+            }
+          },
+          "items": [
+            {"id": "p-invention", "type": "word", "text": "invention", "zh": "发明", "emoji": "💡", "difficulty": 4, "skills": ["vocabulary"]},
+            {"id": "p-machine", "type": "word", "text": "machine", "zh": "机器", "emoji": "⚙️", "difficulty": 3, "skills": ["vocabulary"]},
+            {"id": "p-first", "type": "word", "text": "First, ...", "zh": "首先……", "emoji": "1️⃣", "difficulty": 3, "skills": ["grammar", "speaking"]},
+            {"id": "p-then", "type": "word", "text": "Then, ...", "zh": "然后……", "emoji": "2️⃣", "difficulty": 3, "skills": ["grammar", "speaking"]},
+            {"id": "p-finally", "type": "word", "text": "Finally, ...", "zh": "最后……", "emoji": "3️⃣", "difficulty": 3, "skills": ["grammar", "speaking"]},
+            {"id": "p-because", "type": "word", "text": "because", "zh": "因为", "emoji": "🔗", "difficulty": 2, "skills": ["grammar"]},
+            {"id": "p-howdoes", "type": "sentence", "text": "How does it work?", "zh": "它是怎么运作的？", "emoji": "❓", "difficulty": 3, "skills": ["speaking"]},
+            {"id": "p-useswater", "type": "sentence", "text": "It uses water to make electricity.", "zh": "它用水来发电。", "emoji": "💧", "difficulty": 5, "skills": ["reading"]},
+            {"id": "p-asktest", "type": "sentence", "text": "First we ask a question, then we test it.", "zh": "我们先提出问题，再做实验验证。", "emoji": "🔬", "difficulty": 4, "skills": ["reading", "grammar"]},
+            {"id": "p-ifheat", "type": "sentence", "text": "If you add heat, the ice melts.", "zh": "如果加热，冰就会融化。", "emoji": "🔥", "difficulty": 5, "skills": ["reading", "grammar"]},
+            {"id": "p-scientists", "type": "sentence", "text": "Scientists try many times before they succeed.", "zh": "科学家要试很多次才会成功。", "emoji": "🧑‍🔬", "difficulty": 5, "skills": ["reading"]},
+            {"id": "p-explain", "type": "sentence", "text": "Can you explain your idea to me?", "zh": "你能把你的想法解释给我听吗？", "emoji": "🗣️", "difficulty": 4, "skills": ["speaking"]}
+          ]
+        },
+        {
+          "id": "u14-opinion",
+          "title": "I Think...",
+          "title_zh": "我认为……",
+          "theme": "opinion",
+          "can_do": "I can share an opinion and disagree kindly.",
+          "can_do_zh": "我能表达观点，并友善地表示不同意见。",
+          "reader": {
+            "title": "Two Ways to Spend Saturday",
+            "title_zh": "两种过周六的方式",
+            "minutes": 2,
+            "text": "Mia thinks Saturday should be for sport. \"Running makes me happy,\" she says. Ben disagrees. \"I like reading,\" he says. \"Stories help me imagine.\" Their teacher asks, \"Can you give an example?\" Ben says, \"Last week a story showed me how a volcano works.\" Mia listens and says, \"I see it differently, but that's a good reason.\" In the end they make a plan: run first, then read.",
+            "glossary": [
+              {
+                "word": "disagree",
+                "zh": "不同意"
+              },
+              {
+                "word": "example",
+                "zh": "例子"
+              },
+              {
+                "word": "volcano",
+                "zh": "火山"
+              }
+            ],
+            "question": {
+              "prompt": "How do Mia and Ben solve their disagreement?",
+              "prompt_zh": "Mia 和 Ben 怎么解决分歧？",
+              "options": [
+                "They listen to each other and make a plan for both.",
+                "They stop talking to each other.",
+                "The teacher chooses for them."
+              ],
+              "answer_index": 0,
+              "explain_zh": "他们先各自给理由，最后 make a plan: run first, then read。"
+            }
+          },
+          "items": [
+            {"id": "p-opinion", "type": "word", "text": "In my opinion", "zh": "在我看来", "emoji": "💭", "difficulty": 4, "skills": ["vocabulary"]},
+            {"id": "p-agree", "type": "word", "text": "I agree.", "zh": "我同意。", "emoji": "🤝", "difficulty": 2, "skills": ["speaking"]},
+            {"id": "p-disagree", "type": "word", "text": "I disagree.", "zh": "我不同意。", "emoji": "🙅", "difficulty": 3, "skills": ["speaking"]},
+            {"id": "p-reason", "type": "word", "text": "reason", "zh": "理由", "emoji": "🧩", "difficulty": 3, "skills": ["vocabulary"]},
+            {"id": "p-evidence", "type": "word", "text": "evidence", "zh": "证据", "emoji": "🔎", "difficulty": 5, "skills": ["vocabulary"]},
+            {"id": "p-maybe", "type": "word", "text": "Maybe...", "zh": "也许……", "emoji": "🤔", "difficulty": 2, "skills": ["speaking"]},
+            {"id": "p-whatyouthink", "type": "sentence", "text": "What do you think?", "zh": "你怎么想？", "emoji": "💬", "difficulty": 3, "skills": ["speaking"]},
+            {"id": "p-ithink-read", "type": "sentence", "text": "I think reading is better than gaming, because stories help me imagine.", "zh": "我觉得阅读比打游戏好，因为故事能让我想象。", "emoji": "📚", "difficulty": 5, "skills": ["speaking", "reading"]},
+            {"id": "p-because-exciting", "type": "sentence", "text": "I like it because it is exciting.", "zh": "我喜欢它，因为它很刺激。", "emoji": "🎢", "difficulty": 3, "skills": ["speaking", "grammar"]},
+            {"id": "p-different-ok", "type": "sentence", "text": "I see it differently, and that's okay.", "zh": "我的看法不一样，这没关系。", "emoji": "🌗", "difficulty": 5, "skills": ["speaking"]},
+            {"id": "p-example", "type": "sentence", "text": "Can you give me an example?", "zh": "你能举个例子吗？", "emoji": "📌", "difficulty": 3, "skills": ["speaking"]},
+            {"id": "p-changed-mind", "type": "sentence", "text": "You changed my mind.", "zh": "你说服我了。", "emoji": "🔄", "difficulty": 4, "skills": ["speaking"]}
+          ]
+        },
+        {
+          "id": "u15-digital",
+          "title": "Smart Online",
+          "title_zh": "聪明上网",
+          "theme": "digital",
+          "can_do": "I can stay safe and kind online.",
+          "can_do_zh": "我知道怎样安全、友善地上网。",
+          "reader": {
+            "title": "The Photo That Wasn't Private",
+            "title_zh": "不私密的照片",
+            "minutes": 2,
+            "text": "Ana wanted to share a photo of her new bike. Before she posted it, her brother saw the school sign in the background. \"That tells people where you are,\" he said. Ana deleted the photo and took a new one in the garden. She also turned off the location setting. Her friend asked, \"Why do you care?\" Ana said, \"Not everything online is friendly. Keep private things private, and tell an adult if something feels wrong.\"",
+            "glossary": [
+              {
+                "word": "private",
+                "zh": "私人的"
+              },
+              {
+                "word": "background",
+                "zh": "背景"
+              },
+              {
+                "word": "location",
+                "zh": "位置"
+              }
+            ],
+            "question": {
+              "prompt": "Why did Ana take a new photo?",
+              "prompt_zh": "Ana 为什么重拍一张照片？",
+              "options": [
+                "The old one showed her school, which is private.",
+                "The bike looked too small.",
+                "She wanted a photo with her brother."
+              ],
+              "answer_index": 0,
+              "explain_zh": "旧照片背景露出了学校，泄露了位置信息。"
+            }
+          },
+          "items": [
+            {"id": "p-password", "type": "word", "text": "password", "zh": "密码", "emoji": "🔑", "difficulty": 3, "skills": ["vocabulary"]},
+            {"id": "p-private-info", "type": "word", "text": "private", "zh": "私人的", "emoji": "🔒", "difficulty": 3, "skills": ["vocabulary"]},
+            {"id": "p-stranger", "type": "word", "text": "stranger", "zh": "陌生人", "emoji": "👤", "difficulty": 3, "skills": ["vocabulary"]},
+            {"id": "p-screenshot", "type": "word", "text": "screenshot", "zh": "截图", "emoji": "📸", "difficulty": 4, "skills": ["vocabulary"]},
+            {"id": "p-screentime", "type": "word", "text": "screen time", "zh": "屏幕时间", "emoji": "⏱️", "difficulty": 4, "skills": ["vocabulary"]},
+            {"id": "p-balance", "type": "word", "text": "balance", "zh": "平衡", "emoji": "⚖️", "difficulty": 4, "skills": ["vocabulary"]},
+            {"id": "p-askgrownup", "type": "sentence", "text": "Ask a grown-up before you share a photo.", "zh": "发照片前先问大人。", "emoji": "🧑‍🤝‍🧑", "difficulty": 4, "skills": ["reading"]},
+            {"id": "p-keep-private", "type": "sentence", "text": "Keep your address and school private.", "zh": "不要公开你的住址和学校。", "emoji": "🏠", "difficulty": 4, "skills": ["reading"]},
+            {"id": "p-telladult", "type": "sentence", "text": "If someone scares you online, tell an adult.", "zh": "如果有人在网上吓唬你，告诉大人。", "emoji": "🛡️", "difficulty": 4, "skills": ["reading"]},
+            {"id": "p-nottrue", "type": "sentence", "text": "Not everything online is true.", "zh": "网上的东西不都是真的。", "emoji": "🧐", "difficulty": 4, "skills": ["reading"]},
+            {"id": "p-bekind", "type": "sentence", "text": "Be kind online, just like in real life.", "zh": "在网上也要像现实中一样友善。", "emoji": "💛", "difficulty": 3, "skills": ["speaking"]},
+            {"id": "p-takebreak", "type": "sentence", "text": "Take a break and move your body.", "zh": "休息一下，动一动身体。", "emoji": "🤸", "difficulty": 3, "skills": ["listening"]}
+          ]
+        }
+      ]
+    }
+  ]
+}
